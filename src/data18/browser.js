@@ -22,6 +22,54 @@ function durationToSeconds(value) {
   return matched ? Math.round(seconds) : null;
 }
 
+async function collectVideoStills(page, timeoutMs) {
+  const photoViewButton = page.locator("#photosview");
+  if ((await photoViewButton.count()) === 0) {
+    console.warn(`No #photosview control found on ${page.url()}`);
+    return [];
+  }
+
+  const viewerHasImage = () => {
+    const image = document.querySelector("#photoview img");
+    return Boolean(image && (image.currentSrc || image.getAttribute("src")));
+  };
+  const waitForViewer = () =>
+    page.waitForFunction(viewerHasImage, undefined, { timeout: Math.min(timeoutMs, 10_000) });
+
+  try {
+    await photoViewButton.first().scrollIntoViewIfNeeded({ timeout: 5_000 });
+    await photoViewButton.first().click({ force: true, timeout: 5_000 });
+    try {
+      await waitForViewer();
+    } catch {
+      // Some Data18 pages bind the handler to the div and ignore synthetic mouse input.
+      await photoViewButton.first().evaluate((element) => element.click());
+      await waitForViewer();
+    }
+  } catch (error) {
+    console.warn(`Could not open #photosview on ${page.url()}: ${error.message}`);
+    return [];
+  }
+
+  const { imageUrl, thumbnailCount } = await page.evaluate(() => {
+    const image = document.querySelector("#photoview img");
+    const imageUrl = image?.currentSrc || image?.src || image?.getAttribute("src") || null;
+    const thumbnails = document.querySelector("#th8thumbs");
+    const imageCount = thumbnails?.querySelectorAll("img").length ?? 0;
+    const thumbnailCount = imageCount || thumbnails?.querySelectorAll("a").length || 0;
+    return { imageUrl, thumbnailCount };
+  });
+  if (!imageUrl) return [];
+
+  const sequence = imageUrl.match(/^(.*?)(\d+)(\.[^./?#]+)([?#].*)?$/);
+  if (!sequence) return [imageUrl];
+  const start = Number(sequence[2]);
+  const count = Math.max(1, thumbnailCount);
+  return Array.from({ length: count }, (_, offset) =>
+    `${sequence[1]}${String(start + offset).padStart(sequence[2].length, "0")}${sequence[3]}${sequence[4] ?? ""}`,
+  );
+}
+
 function printableText(value, limit = 1_600) {
   const text = (value ?? "").replace(/\s+/g, " ").trim();
   return text.length > limit ? `${text.slice(0, limit)}...` : text;
@@ -247,6 +295,7 @@ export async function inspectOneScene({ context, sceneUrl, performerUrl, timeout
     };
   });
   detail.durationSeconds = durationToSeconds(detail.durationText);
+  detail.videoStillsUrls = await collectVideoStills(detailPage, timeoutMs);
   await detailPage.close();
 
   const cardPage = await context.newPage();
@@ -377,6 +426,7 @@ export async function scrapeSceneCards(context, performerUrl, repository, mainPe
           sourceUrl: sourceLink?.href ? new URL(sourceLink.href, location.href).href : null,
         };
       });
+      card.videoStillsUrls = await collectVideoStills(detailPage, timeoutMs);
 
       if (cast.thumbnailUrl) card.thumbnailUrl = cast.thumbnailUrl;
       if (cast.sourceUrl) card.externalSourceUrl = cast.sourceUrl;

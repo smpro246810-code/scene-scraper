@@ -130,6 +130,9 @@ try {
           Name: mainPerformerName,
           "Release Date": toIsoDate(inspection.detail.releaseDate ?? inspection.card.releaseDate),
           Duration: inspection.detail.durationSeconds,
+          "Video Stills URLs": inspection.detail.videoStillsUrls?.length
+            ? inspection.detail.videoStillsUrls
+            : null,
           "Female Tag Partners": femaleTagPartners.length ? femaleTagPartners : null,
           "Male Tag Partners": maleTagPartners.length ? maleTagPartners : null,
           "Trans Tag Partners": transTagPartners.length ? transTagPartners : null,
@@ -213,6 +216,7 @@ try {
             Name: mainPerformerName,
             "Release Date": toIsoDate(card.releaseDate),
             Duration: card.durationSeconds,
+            "Video Stills URLs": card.videoStillsUrls?.length ? card.videoStillsUrls : null,
             "Female Tag Partners": castResult.femaleTagPartners.length ? castResult.femaleTagPartners : null,
             "Male Tag Partners": castResult.maleTagPartners.length ? castResult.maleTagPartners : null,
             "Trans Tag Partners": castResult.transTagPartners.length ? castResult.transTagPartners : null,
