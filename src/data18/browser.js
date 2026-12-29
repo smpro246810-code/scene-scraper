@@ -154,11 +154,23 @@ export async function inspectOneScene({ context, sceneUrl, performerUrl, timeout
       .find((element) => /Pornstars\s*\/\s*Cast/i.test(element.textContent ?? ""));
     const container = heading?.parentElement ?? heading;
     const containerText = container ? (container.innerText ?? "").replace(/\s+/g, " ").trim() : "";
-    const summary = containerText.match(/performed by\s+(\d+)\s+female(?:s)?\s+and\s+(\d+)\s+male/i);
+    const femaleMatch = containerText.match(/performed by\s+(\d+)\s+female/i);
+    const maleMatch = containerText.match(/and\s+(\d+)\s+male/i);
     const names = [];
+    const castBlocks = container
+      ? [...container.querySelectorAll("div")]
+          .filter((block) => block.querySelector(':scope > div a.bold.gen, a.bold.gen'))
+          .filter((block) => {
+            const text = block.querySelector("a.bold.gen")?.textContent ?? "";
+            return text.trim().length > 0;
+          })
+      : [];
     if (container) {
       const seen = new Set();
-      for (const link of container.querySelectorAll('a[href*="/name/"].bold.gen')) {
+      const castLinks = castBlocks.length
+        ? castBlocks.map((block) => block.querySelector("a.bold.gen")).filter(Boolean)
+        : [...container.querySelectorAll('a[href*="/name/"].bold.gen')];
+      for (const link of castLinks) {
         const url = new URL(link.href);
         if (!/^\/name\/[^/]+\/?$/.test(url.pathname)) continue;
         const name = (link.textContent ?? "").replace(/\u00a0/g, " ").replace(/\s+/g, " ").trim();
@@ -169,8 +181,27 @@ export async function inspectOneScene({ context, sceneUrl, performerUrl, timeout
         }
       }
     }
-    const femaleCount = summary ? Number(summary[1]) : null;
-    const maleCount = summary ? Number(summary[2]) : null;
+    const femaleCount = femaleMatch ? Number(femaleMatch[1]) : null;
+    const maleCount = maleMatch ? Number(maleMatch[1]) : 0;
+    const labeledValue = (label) => {
+      const lowerBody = body.toLowerCase();
+      const lowerLabel = `${label.toLowerCase()}:`;
+      let start = lowerBody.indexOf(lowerLabel);
+      if (start < 0) return null;
+      start += lowerLabel.length;
+      while (body[start] === " ") start += 1;
+      const endMarkers = [" - ", " | ", " [Nav]", " Categories:", " Pornstars / Cast"];
+      let end = body.length;
+      for (const marker of endMarkers) {
+        const markerIndex = body.indexOf(marker, start);
+        if (markerIndex >= 0) end = Math.min(end, markerIndex);
+      }
+      return body.slice(start, end).replace(/\s+/g, " ").trim() || null;
+    };
+    const webserieName = labeledValue("Webserie");
+    const releaseDateMatch = body.match(
+      /(January|February|March|April|May|June|July|August|September|October|November|December)\s+\d{1,2},\s+\d{4}/i,
+    );
     const primaryImage = document.querySelector("#playpriimage");
     const primaryImageSrc = primaryImage
       ? primaryImage.getAttribute("src") || primaryImage.currentSrc || primaryImage.src
@@ -181,10 +212,16 @@ export async function inspectOneScene({ context, sceneUrl, performerUrl, timeout
       title: document.title,
       url: location.href,
       bodyPreview: body.slice(0, 3_500),
+      releaseDate: releaseDateMatch?.[0] ?? null,
       thumbnailUrl: primaryImageSrc ? new URL(primaryImageSrc, location.href).href : null,
       sourceUrl: sourceLink?.href ? new URL(sourceLink.href, location.href).href : null,
       femaleCount,
       maleCount,
+      groupName: labeledValue("Group"),
+      networkName: labeledValue("Network"),
+      studioName: labeledValue("Studio"),
+      siteName: labeledValue("Site"),
+      webserieName,
       castNames: names,
       femaleCastNames: femaleCount === null ? [] : names.slice(0, femaleCount),
       maleCastNames: maleCount === null ? [] : names.slice(femaleCount ?? 0, (femaleCount ?? 0) + maleCount),
@@ -192,20 +229,9 @@ export async function inspectOneScene({ context, sceneUrl, performerUrl, timeout
   });
   await detailPage.close();
 
-  const primaryCastName = detail.femaleCastNames?.[0] ?? detail.castNames?.[0];
-  const primaryCastSlug = primaryCastName
-    ?.toLowerCase()
-    .normalize("NFKD")
-    .replace(/[\u0300-\u036f]/g, "")
-    .replace(/[^a-z0-9]+/g, "-")
-    .replace(/^-|-$/g, "");
-  const castPerformerUrl = primaryCastSlug
-    ? `https://www.data18.com/name/${primaryCastSlug}/scenes`
-    : performerUrl;
-
   const cardPage = await context.newPage();
   cardPage.setDefaultTimeout(timeoutMs);
-  await cardPage.goto(castPerformerUrl, { waitUntil: "domcontentloaded", timeout: timeoutMs });
+  await cardPage.goto(performerUrl, { waitUntil: "domcontentloaded", timeout: timeoutMs });
   const cardAgree = cardPage.locator("button").filter({ hasText: /I\s*AGREE/i });
   if ((await cardAgree.count()) > 0) {
     await cardAgree.first().click({ timeout: 5_000 });
@@ -271,7 +297,8 @@ export async function scrapeSceneCards(context, performerUrl, repository, mainPe
 
         const container = heading.parentElement ?? heading;
         const text = (container.innerText ?? "").replace(/\s+/g, " ").trim();
-        const summary = text.match(/performed by\s+(\d+)\s+female(?:s)?\s+and\s+(\d+)\s+male/i);
+        const femaleMatch = text.match(/performed by\s+(\d+)\s+female/i);
+        const maleMatch = text.match(/and\s+(\d+)\s+male/i);
         const names = [];
         const seen = new Set();
         for (const link of container.querySelectorAll('a[href*="/name/"].bold.gen')) {
@@ -289,10 +316,42 @@ export async function scrapeSceneCards(context, performerUrl, repository, mainPe
           ? primaryImage.getAttribute("src") || primaryImage.currentSrc || primaryImage.src
           : null;
         const sourceLink = document.querySelector("#moviewrap a[href]");
+        const labeledValue = (label) => {
+          const bodyText = (document.body?.innerText ?? "")
+            .replace(/\u00a0/g, " ")
+            .replace(/\s+/g, " ")
+            .trim();
+          const lowerBody = bodyText.toLowerCase();
+          const lowerLabel = `${label.toLowerCase()}:`;
+          let start = lowerBody.indexOf(lowerLabel);
+          if (start < 0) return null;
+          start += lowerLabel.length;
+          while (bodyText[start] === " ") start += 1;
+          const endMarkers = [" - ", " | ", " [Nav]", " Categories:", " Pornstars / Cast"];
+          let end = bodyText.length;
+          for (const marker of endMarkers) {
+            const markerIndex = bodyText.indexOf(marker, start);
+            if (markerIndex >= 0) end = Math.min(end, markerIndex);
+          }
+          return bodyText.slice(start, end).replace(/\s+/g, " ").trim() || null;
+        };
+        const bodyText = (document.body?.innerText ?? "")
+          .replace(/\u00a0/g, " ")
+          .replace(/\s+/g, " ")
+          .trim();
+        const releaseDateMatch = bodyText.match(
+          /(January|February|March|April|May|June|July|August|September|October|November|December)\s+\d{1,2},\s+\d{4}/i,
+        );
         return {
-          femaleCount: summary ? Number(summary[1]) : null,
-          maleCount: summary ? Number(summary[2]) : null,
+          femaleCount: femaleMatch ? Number(femaleMatch[1]) : null,
+          maleCount: maleMatch ? Number(maleMatch[1]) : 0,
           names,
+          groupName: labeledValue("Group"),
+          networkName: labeledValue("Network"),
+          studioName: labeledValue("Studio"),
+          siteName: labeledValue("Site"),
+          webserieName: labeledValue("Webserie"),
+          releaseDate: releaseDateMatch?.[0] ?? null,
           thumbnailUrl: primaryImageSrc ? new URL(primaryImageSrc, location.href).href : null,
           sourceUrl: sourceLink?.href ? new URL(sourceLink.href, location.href).href : null,
         };
@@ -300,10 +359,20 @@ export async function scrapeSceneCards(context, performerUrl, repository, mainPe
 
       if (cast.thumbnailUrl) card.thumbnailUrl = cast.thumbnailUrl;
       if (cast.sourceUrl) card.externalSourceUrl = cast.sourceUrl;
+      if (cast.releaseDate) card.releaseDate = cast.releaseDate;
+      card.groupName = cast.groupName ?? null;
+      card.networkName = cast.networkName ?? null;
+      card.detailStudioName = cast.studioName ?? null;
+      card.detailSiteName = cast.siteName ?? null;
+      card.detailWebserieName = cast.webserieName ?? null;
+      card.castNames = cast.names ?? [];
+      card.castFemaleCount = cast.femaleCount;
+      card.castMaleCount = cast.maleCount;
 
       if (cast.femaleCount !== null && cast.names.length) {
         const femaleNames = cast.names.slice(0, cast.femaleCount).map(normalizeName);
-        const maleNames = cast.names.slice(cast.femaleCount, cast.femaleCount + (cast.maleCount ?? 0)).map(normalizeName);
+        const maleCount = cast.maleCount ?? 0;
+        const maleNames = cast.names.slice(cast.femaleCount, cast.femaleCount + maleCount).map(normalizeName);
         for (const partner of card.withPartners) {
           const key = normalizeName(partner.name);
           if (key === normalizeName(mainPerformerName)) continue;

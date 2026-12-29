@@ -4,6 +4,7 @@ import {
   openPerformerAndFirstScene,
   scrapeSceneCards,
 } from "./data18/browser.js";
+import { createCastClassifier } from "./data18/cast-classifier.js";
 import { SupabaseRepository } from "./db/supabase-repository.js";
 
 function mainPerformerNameFromUrl(url) {
@@ -29,6 +30,10 @@ function toIsoDate(value) {
   ) + 1;
   if (month <= 0) return null;
   return `${match[3]}-${String(month).padStart(2, "0")}-${String(Number(match[2])).padStart(2, "0")}`;
+}
+
+function normalizeName(value) {
+  return String(value ?? "").replace(/\u00a0/g, " ").replace(/\s+/g, " ").trim();
 }
 
 function readArgs(argv) {
@@ -104,16 +109,18 @@ try {
           url: config.supabaseUrl,
           key: config.supabaseSecretKey,
         });
-        const mainPerformerName =
-          (inspection.detail.femaleCastNames?.[0]) ??
-          mainPerformerNameFromUrl(args.performerUrl);
-        const castFemale = inspection.detail.femaleCastNames ?? [];
-        const castMale = inspection.detail.maleCastNames ?? [];
-        const normalize = (name) => name.replace(/\u00a0/g, " ").replace(/\s+/g, " ").trim();
-        const femaleTagPartners = castFemale
-          .filter((name) => normalize(name).toLowerCase() !== normalize(mainPerformerName).toLowerCase())
-          .map(normalize);
-        const maleTagPartners = castMale.map(normalize);
+        const networkMappings = await repository.loadNetworkMappings();
+        const classifyCast = createCastClassifier();
+        const mainPerformerName = mainPerformerNameFromUrl(args.performerUrl);
+        const castResult = classifyCast({
+          castNames: inspection.detail.castNames ?? [],
+          femaleCount: inspection.detail.femaleCount,
+          maleCount: inspection.detail.maleCount,
+          mainPerformerName,
+        });
+        const femaleTagPartners = castResult.femaleTagPartners;
+        const maleTagPartners = castResult.maleTagPartners;
+        const transTagPartners = castResult.transTagPartners;
 
         if (!inspection.card?.data18SceneNumber || !inspection.card.title) {
           throw new Error("Could not find the requested scene card on the performer page");
@@ -121,11 +128,17 @@ try {
 
         const scene = {
           Name: mainPerformerName,
-          "Release Date": toIsoDate(inspection.card.releaseDate),
+          "Release Date": toIsoDate(inspection.detail.releaseDate ?? inspection.card.releaseDate),
           "Female Tag Partners": femaleTagPartners.length ? femaleTagPartners : null,
           "Male Tag Partners": maleTagPartners.length ? maleTagPartners : null,
-          "Network/Studio": inspection.card.studioName,
-          "Site/Webserie": inspection.card.isVr ? inspection.card.studioName : null,
+          "Trans Tag Partners": transTagPartners.length ? transTagPartners : null,
+          ...repository.mapNetworkAndSite(networkMappings, {
+            groupName: inspection.detail.groupName,
+            networkName: inspection.detail.networkName,
+            studioName: inspection.detail.studioName,
+            siteName: inspection.detail.siteName,
+            webserieName: inspection.detail.webserieName,
+          }),
           Title: inspection.card.title,
           "Thumbnail URLs": inspection.detail.thumbnailUrl ? [inspection.detail.thumbnailUrl] : null,
           "Source URL": inspection.detail.sourceUrl,
@@ -134,7 +147,12 @@ try {
           "Data18 Scene Id": inspection.card.data18SceneNumber,
         };
         const result = await repository.saveScene(scene);
-        const performerNames = [mainPerformerName, ...femaleTagPartners, ...maleTagPartners];
+        const performerNames = [
+          mainPerformerName,
+          ...femaleTagPartners,
+          ...maleTagPartners,
+          ...transTagPartners,
+        ];
         const matches = await repository.getPerformerMatches(performerNames);
         const linkedIds = performerNames
           .map((name) => matches.get(name.replace(/\u00a0/g, " ").replace(/\s+/g, " ").trim().toLowerCase())?.id)
@@ -160,6 +178,8 @@ try {
           url: config.supabaseUrl,
           key: config.supabaseSecretKey,
         });
+        const networkMappings = await repository.loadNetworkMappings();
+        const classifyCast = createCastClassifier();
         const mainPerformerName = mainPerformerNameFromUrl(args.performerUrl);
         const { cards, performerMatches } = await scrapeSceneCards(
           context,
@@ -175,13 +195,27 @@ try {
             continue;
           }
 
+          const networkAndSite = repository.mapNetworkAndSite(networkMappings, {
+            groupName: card.groupName,
+            networkName: card.networkName,
+            studioName: card.detailStudioName,
+            siteName: card.detailSiteName,
+            webserieName: card.detailWebserieName,
+          });
+          const castResult = classifyCast({
+            castNames: card.castNames ?? [],
+            femaleCount: card.castFemaleCount,
+            maleCount: card.castMaleCount,
+            mainPerformerName,
+          });
           const scene = {
             Name: mainPerformerName,
             "Release Date": toIsoDate(card.releaseDate),
-            "Female Tag Partners": card.femaleTagPartners.length ? card.femaleTagPartners : null,
-            "Male Tag Partners": card.maleTagPartners.length ? card.maleTagPartners : null,
-            "Network/Studio": card.studioName,
-            "Site/Webserie": card.isVr ? card.studioName : null,
+            "Female Tag Partners": castResult.femaleTagPartners.length ? castResult.femaleTagPartners : null,
+            "Male Tag Partners": castResult.maleTagPartners.length ? castResult.maleTagPartners : null,
+            "Trans Tag Partners": castResult.transTagPartners.length ? castResult.transTagPartners : null,
+            "Network/Studio": networkAndSite["Network/Studio"],
+            "Site/Webserie": networkAndSite["Site/Webserie"],
             Title: card.title,
             "Thumbnail URLs": card.thumbnailUrl ? [card.thumbnailUrl] : null,
             "Source URL": card.externalSourceUrl ?? null,
@@ -195,8 +229,9 @@ try {
             name.replace(/\u00a0/g, " ").replace(/\s+/g, " ").trim().toLowerCase();
           const linkedNames = [
             mainPerformerName,
-            ...card.femaleTagPartners,
-            ...card.maleTagPartners,
+            ...castResult.femaleTagPartners,
+            ...castResult.maleTagPartners,
+            ...castResult.transTagPartners,
           ];
           const performerIds = linkedNames
             .map((name) => performerMatches.get(normalize(name))?.id)

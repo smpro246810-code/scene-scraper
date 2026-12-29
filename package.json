@@ -6,7 +6,7 @@
   "description": "Visible-browser Playwright scraper for Data18 scene data",
   "scripts": {
     "start": "node src/cli.js",
-    "check": "node --check src/cli.js && node --check src/config.js && node --check src/data18/browser.js && node --check src/db/supabase-repository.js"
+    "check": "node --check src/cli.js && node --check src/config.js && node --check src/data18/browser.js && node --check src/data18/cast-classifier.js && node --check src/db/supabase-repository.js"
   },
   "dependencies": {
     "@supabase/supabase-js": "^2.121.0",
