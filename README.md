@@ -92,6 +92,24 @@ detail page. Card thumbnail URLs are not written to `Thumbnail URLs`.
 
 `Scenes.Source URL` is read from the first anchor inside `#moviewrap`.
 `Scenes.Data18/IAFD URL` stores the Data18 scene page URL.
+`Scenes.Story` is read from the `<b>Story</b> - ...` block in the Porn Scene
+Information section. The `Story` label is removed and whitespace is
+normalized. Text after the story body, such as “Scene description provided by
+site owner,” is not included.
+
+`Scenes.Categories` is stored as a JSON object. It is parsed dynamically from
+the `<b>Categories:</b>` section:
+
+- Values with no label, including the first category anchors, are stored under
+  `Category`;
+- Labeled groups become JSON keys, such as `Ethnicity`, `Hair`, `Wearing`,
+  and `Where`;
+- Multiple values for a key are comma-separated in one string;
+- New Data18 labels are added as new keys automatically;
+- A missing category group is omitted instead of creating an empty key.
+`Scenes.Story` is read from the `<b>Story</b> - ...` block in the Porn Scene
+Information section. The `Story` label is removed; performer links and other
+inline markup do not alter the normalized text.
 
 Scene-detail cast HTML is used to split the card’s “With” performers.
 Cast classification follows this priority exactly:

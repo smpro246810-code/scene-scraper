@@ -111,7 +111,11 @@ try {
         });
         const networkMappings = await repository.loadNetworkMappings();
         const classifyCast = createCastClassifier();
-        const mainPerformerName = mainPerformerNameFromUrl(args.performerUrl);
+        const mainPerformerName =
+          inspection.detail.femaleCastNames?.find((name) =>
+            name && name !== ""
+          ) ??
+          mainPerformerNameFromUrl(args.performerUrl);
         const castResult = classifyCast({
           castNames: inspection.detail.castNames ?? [],
           femaleCount: inspection.detail.femaleCount,
@@ -122,14 +126,26 @@ try {
         const maleTagPartners = castResult.maleTagPartners;
         const transTagPartners = castResult.transTagPartners;
 
-        if (!inspection.card?.data18SceneNumber || !inspection.card.title) {
-          throw new Error("Could not find the requested scene card on the performer page");
+        const sceneIdMatch = args.sceneUrl.match(/\/scenes\/(\d+)/);
+        const detailTitle = (inspection.detail.title ?? "")
+          .replace(/\s*,?\s*w\/\s+.+?\s+\(\d{4}\).*$/i, "")
+          .replace(/\s*\(\d{4}\).*$/i, "")
+          .replace(/\s*\|\s*DATA18.*$/i, "")
+          .trim();
+        const sceneId = inspection.card?.data18SceneNumber ?? sceneIdMatch?.[1] ?? null;
+        const sceneTitle = inspection.card?.title ?? (detailTitle || "Untitled Scene");
+        if (!sceneId) {
+          throw new Error("Could not determine Data18 Scene Id from scene URL");
         }
 
         const scene = {
           Name: mainPerformerName,
           "Release Date": toIsoDate(inspection.detail.releaseDate ?? inspection.card.releaseDate),
           Duration: inspection.detail.durationSeconds,
+          Story: inspection.detail.story,
+          Categories: Object.keys(inspection.detail.categories ?? {}).length
+            ? inspection.detail.categories
+            : null,
           "Video Stills URLs": inspection.detail.videoStillsUrls?.length
             ? inspection.detail.videoStillsUrls
             : null,
@@ -143,12 +159,13 @@ try {
             siteName: inspection.detail.siteName,
             webserieName: inspection.detail.webserieName,
           }),
-          Title: inspection.card.title,
+          Title: sceneTitle,
           "Thumbnail URLs": inspection.detail.thumbnailUrl ? [inspection.detail.thumbnailUrl] : null,
           "Source URL": inspection.detail.sourceUrl,
           "Data18/IAFD URL": [args.sceneUrl],
-          "Is VR Video?": inspection.card.isVr,
-          "Data18 Scene Id": inspection.card.data18SceneNumber,
+          "Is VR Video?": inspection.card?.isVr ??
+            /\bVR\b/i.test(inspection.detail.title ?? ""),
+          "Data18 Scene Id": sceneId,
         };
         const result = await repository.saveScene(scene);
         const performerNames = [
@@ -162,7 +179,7 @@ try {
           .map((name) => matches.get(name.replace(/\u00a0/g, " ").replace(/\s+/g, " ").trim().toLowerCase())?.id)
           .filter(Boolean);
         await repository.linkPerformers(result.id, linkedIds);
-        console.log(`SAVED SCENE: #${inspection.card.data18SceneNumber} (${result.action})`);
+        console.log(`SAVED SCENE: #${sceneId} (${result.action})`);
       } else if (args.countOnly) {
         await openPerformerAndFirstScene({
           context,
@@ -216,6 +233,10 @@ try {
             Name: mainPerformerName,
             "Release Date": toIsoDate(card.releaseDate),
             Duration: card.durationSeconds,
+            Story: card.story,
+            Categories: card.categories && Object.keys(card.categories).length
+              ? card.categories
+              : null,
             "Video Stills URLs": card.videoStillsUrls?.length ? card.videoStillsUrls : null,
             "Female Tag Partners": castResult.femaleTagPartners.length ? castResult.femaleTagPartners : null,
             "Male Tag Partners": castResult.maleTagPartners.length ? castResult.maleTagPartners : null,

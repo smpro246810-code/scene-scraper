@@ -268,6 +268,79 @@ export async function inspectOneScene({ context, sceneUrl, performerUrl, timeout
     const releaseDateMatch = body.match(
       /(January|February|March|April|May|June|July|August|September|October|November|December)\s+\d{1,2},\s+\d{4}/i,
     );
+    const storyBold = [...document.querySelectorAll("b")]
+      .find((bold) => /^Story$/i.test((bold.textContent ?? "").trim()));
+    const storyElement = storyBold?.closest("div, p") ?? null;
+    let story = null;
+    if (storyElement) {
+      story = storyElement.cloneNode(true);
+      const storyLabel = [...story.querySelectorAll("b")]
+        .find((bold) => /^Story$/i.test((bold.textContent ?? "").trim()));
+      if (storyLabel) storyLabel.remove();
+      story = (story.textContent ?? "")
+        .replace(/\u00a0/g, " ")
+        .replace(/<[^>]+>/g, " ")
+        .replace(/^[\s]*[-–—]\s*/, "")
+        .replace(/\s+/g, " ")
+        .trim();
+      if (!story) story = null;
+    }
+    const categoriesElement = [...document.querySelectorAll("div")]
+      .find((element) =>
+        [...element.children].some((child) =>
+          /^Categories:$/i.test((child.textContent ?? "").replace(/\u00a0/g, " ").trim()),
+        ) &&
+        element.querySelectorAll('a[href*="/tags/"]').length > 0,
+      );
+    const categories = {};
+    if (categoriesElement) {
+      let currentKey = "Category";
+      const append = (key, value) => {
+        if (!key || !value) return;
+        const name = key.trim();
+        const values = value
+          .replace(/\u00a0/g, " ")
+          .replace(/\s+/g, " ")
+          .replace(/[,;]+$/g, "")
+          .trim();
+        if (!values) return;
+        categories[name] = categories[name]
+          ? `${categories[name]}, ${values}`
+          : values;
+      };
+
+      for (const node of categoriesElement.childNodes) {
+        if (node.nodeType === Node.TEXT_NODE) {
+          const text = (node.textContent ?? "")
+            .replace(/\u00a0/g, " ")
+            .replace(/\s+/g, " ")
+            .replace(/^\s*,?\s*/, "")
+            .replace(/,?\s*$/, "")
+            .trim();
+          if (text) append(currentKey, text);
+          continue;
+        }
+        if (!(node instanceof HTMLElement)) continue;
+        if (node.matches("b")) {
+          const label = (node.textContent ?? "").replace(/:$/, "").trim();
+          if (/^Categories$/i.test(label)) currentKey = "Category";
+          else if (label) currentKey = label;
+          continue;
+        }
+        if (node.matches("a")) {
+          append(currentKey, node.textContent);
+          continue;
+        }
+        if (node.matches("span")) {
+          const label = (node.textContent ?? "")
+            .replace(/\u00a0/g, " ")
+            .replace(/:$/, "")
+            .replace(/\s+/g, " ")
+            .trim();
+          if (label) currentKey = label;
+        }
+      }
+    }
     const primaryImage = document.querySelector("#playpriimage");
     const primaryImageSrc = primaryImage
       ? primaryImage.getAttribute("src") || primaryImage.currentSrc || primaryImage.src
@@ -279,6 +352,8 @@ export async function inspectOneScene({ context, sceneUrl, performerUrl, timeout
       url: location.href,
       bodyPreview: body.slice(0, 3_500),
       releaseDate: releaseDateMatch?.[0] ?? null,
+      story,
+      categories,
       durationText: body.match(/\bDuration\s*:\s*([^*|]+?)(?=\s*(?:\*|\||Movie Segment:|Site:|Categories:|$))/i)?.[1]?.trim() ?? null,
       thumbnailUrl: primaryImageSrc ? new URL(primaryImageSrc, location.href).href : null,
       sourceUrl: sourceLink?.href ? new URL(sourceLink.href, location.href).href : null,
@@ -411,6 +486,68 @@ export async function scrapeSceneCards(context, performerUrl, repository, mainPe
         const releaseDateMatch = bodyText.match(
           /(January|February|March|April|May|June|July|August|September|October|November|December)\s+\d{1,2},\s+\d{4}/i,
         );
+        const storyBold = [...document.querySelectorAll("b")]
+          .find((bold) => /^Story$/i.test((bold.textContent ?? "").trim()));
+        const storyElement = storyBold?.closest("div, p") ?? null;
+        let story = null;
+        if (storyElement) {
+          const clone = storyElement.cloneNode(true);
+          const label = [...clone.querySelectorAll("b")]
+            .find((bold) => /^Story$/i.test((bold.textContent ?? "").trim()));
+          if (label) label.remove();
+          story = (clone.textContent ?? "")
+            .replace(/\u00a0/g, " ")
+            .replace(/^[\s]*[-–—]\s*/, "")
+            .replace(/\s+/g, " ")
+            .trim() || null;
+        }
+        const categoriesElement = [...document.querySelectorAll("div")]
+          .find((element) =>
+            [...element.children].some((child) =>
+              /^Categories:$/i.test((child.textContent ?? "").replace(/\u00a0/g, " ").trim()),
+            ) &&
+            element.querySelectorAll('a[href*="/tags/"]').length > 0,
+          );
+        const categories = {};
+        if (categoriesElement) {
+          let currentKey = "Category";
+          for (const node of categoriesElement.childNodes) {
+            if (node.nodeType === Node.TEXT_NODE) {
+              const text = (node.textContent ?? "")
+                .replace(/\u00a0/g, " ")
+                .replace(/\s+/g, " ")
+                .replace(/^\s*,?\s*/, "")
+                .replace(/,?\s*$/, "")
+                .trim();
+              if (text) categories[currentKey] = categories[currentKey]
+                ? `${categories[currentKey]}, ${text}`
+                : text;
+              continue;
+            }
+            if (!(node instanceof HTMLElement)) continue;
+            if (node.matches("b")) {
+              const label = (node.textContent ?? "").replace(/:$/, "").trim();
+              if (/^Categories$/i.test(label)) currentKey = "Category";
+              else if (label) currentKey = label;
+              continue;
+            }
+            if (node.matches("a")) {
+              const value = (node.textContent ?? "").replace(/\u00a0/g, " ").replace(/\s+/g, " ").trim();
+              if (value) categories[currentKey] = categories[currentKey]
+                ? `${categories[currentKey]}, ${value}`
+                : value;
+              continue;
+            }
+            if (node.matches("span")) {
+              const label = (node.textContent ?? "")
+                .replace(/\u00a0/g, " ")
+                .replace(/:$/, "")
+                .replace(/\s+/g, " ")
+                .trim();
+              if (label) currentKey = label;
+            }
+          }
+        }
         return {
           femaleCount: femaleMatch ? Number(femaleMatch[1]) : null,
           maleCount: maleMatch ? Number(maleMatch[1]) : 0,
@@ -421,6 +558,8 @@ export async function scrapeSceneCards(context, performerUrl, repository, mainPe
           siteName: labeledValue("Site"),
           webserieName: labeledValue("Webserie"),
           releaseDate: releaseDateMatch?.[0] ?? null,
+          story,
+          categories,
           durationText: bodyText.match(/\bDuration\s*:\s*([^*|]+?)(?=\s*(?:\*|\||Movie Segment:|Site:|Categories:|$))/i)?.[1]?.trim() ?? null,
           thumbnailUrl: primaryImageSrc ? new URL(primaryImageSrc, location.href).href : null,
           sourceUrl: sourceLink?.href ? new URL(sourceLink.href, location.href).href : null,
@@ -432,6 +571,9 @@ export async function scrapeSceneCards(context, performerUrl, repository, mainPe
       if (cast.sourceUrl) card.externalSourceUrl = cast.sourceUrl;
       if (cast.releaseDate) card.releaseDate = cast.releaseDate;
       card.durationSeconds = durationToSeconds(cast.durationText);
+      card.story = cast.story ?? null;
+      card.categories = cast.categories ?? null;
+      card.categories = cast.categories ?? null;
       card.groupName = cast.groupName ?? null;
       card.networkName = cast.networkName ?? null;
       card.detailStudioName = cast.studioName ?? null;
