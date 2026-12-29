@@ -8,10 +8,11 @@ The current milestone:
 
 1. opens a Data18 performer page;
 2. handles the Data18 age-confirmation button;
-3. discovers likely scene links;
-4. opens one scene;
-5. prints the page title, URL, candidate fields, text, links, and images;
-6. does not write to a database or download media.
+3. paginates the performer scene results until `Next` disappears;
+4. prints the unique scene count;
+5. does not write to a database or download media.
+
+Use `--single-scene` to run the earlier one-scene discovery mode.
 
 ## Requirements
 
@@ -39,6 +40,18 @@ The browser is intentionally not headless.
 npm start
 ```
 
+Count scenes across pagination:
+
+```powershell
+npm start -- --close-browser
+```
+
+Open and inspect the first scene:
+
+```powershell
+npm start -- --single-scene
+```
+
 Use another performer page:
 
 ```powershell
@@ -56,10 +69,11 @@ operator can inspect the performer and scene pages.
 
 ## Current scope
 
-The initial run is limited to the first discovered scene link. The script prints
-raw observations before mapping to PostgreSQL columns. Database save and
-`ScenePerformers` linking are deliberately not implemented until the scene
-field mapping is reviewed.
+The default run is count-only. It visits performer-page pagination, counts
+unique `/scenes/<id>` links, and stops after `Next` is absent. The
+`--single-scene` run prints raw observations before mapping to PostgreSQL
+columns. Database save and `ScenePerformers` linking are deliberately not
+implemented until the scene field mapping is reviewed.
 
 The scene link selector is intentionally broad and may require tuning for the
 actual Data18 DOM. `--close-browser` is for development/validation; normal

@@ -39,8 +39,6 @@ async function countSceneUrlsAcrossPagination(page) {
     });
 
     for (const url of pageUrls) seen.add(url);
-    console.log(`Pagination page ${pageNumber}: ${pageUrls.length} unique scene links (${seen.size} unique so far)`);
-
     const next = page.locator("#pagination_bar").getByText("Next", { exact: true });
     if ((await next.count()) === 0) break;
 
@@ -62,6 +60,268 @@ async function countSceneUrlsAcrossPagination(page) {
   return { count: seen.size, pageCount: pageNumber };
 }
 
+async function collectSceneCards(page, timeoutMs) {
+  const cardsById = new Map();
+  let pageNumber = 1;
+
+  while (true) {
+    await page.waitForSelector('[id^="item"]', { timeout: timeoutMs }).catch(() => {});
+    const cards = await page.evaluate(() => {
+      const parseDate = (text) => {
+        const match = text.match(
+          /(January|February|March|April|May|June|July|August|September|October|November|December)\s+\d{1,2},\s+\d{4}/i,
+        );
+        return match?.[0] ?? null;
+      };
+
+      return [...document.querySelectorAll('[id^="item"]')].map((card) => {
+        const text = (card.innerText ?? "").replace(/\u00a0/g, " ").replace(/\s+/g, " ").trim();
+        const numberMatch = text.match(/#(\d+)/);
+        const titleLink = card.querySelector(".gen12.bold");
+        const sceneLink =
+          titleLink?.closest("a") ?? card.querySelector('a[href*="/scenes/"]:not([href*="#"])');
+        const image = card.querySelector("img.yborder");
+        const withParagraph = [...card.querySelectorAll("p")].find((paragraph) =>
+          /^With:\s*/i.test((paragraph.textContent ?? "").trim()),
+        );
+        const studioParagraph = [...card.querySelectorAll("p")].find((paragraph) =>
+          /^(Studio|Site):\s*/i.test((paragraph.textContent ?? "").trim()),
+        );
+        const withLinks = withParagraph
+          ? [...withParagraph.querySelectorAll('a[href*="/name/"]')]
+              .map((link) => ({
+                name: (link.textContent ?? "").replace(/\u00a0/g, " ").replace(/\s+/g, " ").trim(),
+                url: link.href,
+              }))
+              .filter((partner) => partner.name)
+          : [];
+        const studioLink = studioParagraph?.querySelector('a[href*="/studios/"], a[href*="/sites/"]');
+
+        return {
+          cardId: card.id,
+          data18SceneNumber: numberMatch?.[1] ?? null,
+          releaseDate: parseDate(text),
+          title: (titleLink?.textContent ?? "").replace(/\s+/g, " ").trim() || null,
+          sourceUrl: sceneLink?.href ? new URL(sceneLink.href).href : null,
+          thumbnailUrl: image?.src ? new URL(image.src, location.href).href : null,
+          isVr: /VR video/i.test(card.innerText ?? ""),
+          label: studioParagraph
+            ? (studioParagraph.textContent ?? "").replace(/\u00a0/g, " ").replace(/\s+/g, " ").trim()
+            : null,
+          studioName: (studioLink?.textContent ?? "").replace(/\s+/g, " ").trim() || null,
+          studioUrl: studioLink?.href ?? null,
+          withPartners: withLinks,
+        };
+      });
+    });
+
+    for (const card of cards) {
+      if (card.data18SceneNumber) cardsById.set(card.data18SceneNumber, card);
+    }
+    console.log(`Card page ${pageNumber}: ${cards.length} cards (${cardsById.size} unique so far)`);
+
+    const next = page.locator("#pagination_bar").getByText("Next", { exact: true });
+    if ((await next.count()) === 0) break;
+
+    try {
+      await next.first().click({ timeout: 5_000 });
+      await page.waitForTimeout(2_500);
+      pageNumber += 1;
+    } catch (error) {
+      console.log(`Could not click Next: ${error.message}`);
+      break;
+    }
+    if (pageNumber > 100) break;
+  }
+
+  return [...cardsById.values()];
+}
+
+export async function inspectOneScene({ context, sceneUrl, performerUrl, timeoutMs = DEFAULT_TIMEOUT_MS }) {
+  const detailPage = await context.newPage();
+  detailPage.setDefaultTimeout(timeoutMs);
+  await detailPage.goto(sceneUrl, { waitUntil: "domcontentloaded", timeout: timeoutMs });
+  const detailAgree = detailPage.locator("button").filter({ hasText: /I\s*AGREE/i });
+  if ((await detailAgree.count()) > 0) {
+    await detailAgree.first().click({ timeout: 5_000 });
+    await detailPage.waitForLoadState("domcontentloaded", { timeout: timeoutMs }).catch(() => {});
+    await detailPage.waitForTimeout(2_000);
+  }
+
+  const detail = await detailPage.evaluate(() => {
+    const body = (document.body?.innerText ?? "").replace(/\u00a0/g, " ").replace(/\s+/g, " ").trim();
+    const heading = [...document.querySelectorAll("h1,h2,h3,h4")]
+      .find((element) => /Pornstars\s*\/\s*Cast/i.test(element.textContent ?? ""));
+    const container = heading?.parentElement ?? heading;
+    const containerText = container ? (container.innerText ?? "").replace(/\s+/g, " ").trim() : "";
+    const summary = containerText.match(/performed by\s+(\d+)\s+female(?:s)?\s+and\s+(\d+)\s+male/i);
+    const names = [];
+    if (container) {
+      const seen = new Set();
+      for (const link of container.querySelectorAll('a[href*="/name/"].bold.gen')) {
+        const url = new URL(link.href);
+        if (!/^\/name\/[^/]+\/?$/.test(url.pathname)) continue;
+        const name = (link.textContent ?? "").replace(/\u00a0/g, " ").replace(/\s+/g, " ").trim();
+        const key = name.toLowerCase();
+        if (name && !seen.has(key)) {
+          seen.add(key);
+          names.push(name);
+        }
+      }
+    }
+    const femaleCount = summary ? Number(summary[1]) : null;
+    const maleCount = summary ? Number(summary[2]) : null;
+    const primaryImage = document.querySelector("#playpriimage");
+    const primaryImageSrc = primaryImage
+      ? primaryImage.getAttribute("src") || primaryImage.currentSrc || primaryImage.src
+      : null;
+    const movieWrap = document.querySelector("#moviewrap");
+    const sourceLink = movieWrap?.querySelector("a[href]");
+    return {
+      title: document.title,
+      url: location.href,
+      bodyPreview: body.slice(0, 3_500),
+      thumbnailUrl: primaryImageSrc ? new URL(primaryImageSrc, location.href).href : null,
+      sourceUrl: sourceLink?.href ? new URL(sourceLink.href, location.href).href : null,
+      femaleCount,
+      maleCount,
+      castNames: names,
+      femaleCastNames: femaleCount === null ? [] : names.slice(0, femaleCount),
+      maleCastNames: maleCount === null ? [] : names.slice(femaleCount ?? 0, (femaleCount ?? 0) + maleCount),
+    };
+  });
+  await detailPage.close();
+
+  const primaryCastName = detail.femaleCastNames?.[0] ?? detail.castNames?.[0];
+  const primaryCastSlug = primaryCastName
+    ?.toLowerCase()
+    .normalize("NFKD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .replace(/[^a-z0-9]+/g, "-")
+    .replace(/^-|-$/g, "");
+  const castPerformerUrl = primaryCastSlug
+    ? `https://www.data18.com/name/${primaryCastSlug}/scenes`
+    : performerUrl;
+
+  const cardPage = await context.newPage();
+  cardPage.setDefaultTimeout(timeoutMs);
+  await cardPage.goto(castPerformerUrl, { waitUntil: "domcontentloaded", timeout: timeoutMs });
+  const cardAgree = cardPage.locator("button").filter({ hasText: /I\s*AGREE/i });
+  if ((await cardAgree.count()) > 0) {
+    await cardAgree.first().click({ timeout: 5_000 });
+    await cardPage.waitForLoadState("domcontentloaded", { timeout: timeoutMs }).catch(() => {});
+    await cardPage.waitForTimeout(2_000);
+  }
+  const cards = await collectSceneCards(cardPage, timeoutMs);
+  await cardPage.close();
+
+  const requestedPath = new URL(sceneUrl).pathname.replace(/\/+$/, "");
+  const card = cards.find((item) => item.sourceUrl &&
+    new URL(item.sourceUrl).pathname.replace(/\/+$/, "") === requestedPath);
+
+  console.log("\nSCENE INSPECTION");
+  console.log(JSON.stringify({
+    card: card ?? null,
+    detail,
+  }, null, 2));
+  return { card: card ?? null, detail };
+}
+
+export async function scrapeSceneCards(context, performerUrl, repository, mainPerformerName, timeoutMs = DEFAULT_TIMEOUT_MS) {
+  const page = await context.newPage();
+  page.setDefaultTimeout(timeoutMs);
+  await page.goto(performerUrl, { waitUntil: "domcontentloaded", timeout: timeoutMs });
+  const agreeButtons = page.locator("button").filter({ hasText: /I\s*AGREE/i });
+  if ((await agreeButtons.count()) > 0) {
+    await agreeButtons.first().click({ timeout: 5_000 });
+    await page.waitForLoadState("domcontentloaded", { timeout: timeoutMs }).catch(() => {});
+    await page.waitForTimeout(3_000);
+  }
+
+  const cards = await collectSceneCards(page, timeoutMs);
+  const partnerNames = cards.flatMap((card) => card.withPartners.map((partner) => partner.name));
+  const allNames = [...new Set([mainPerformerName, ...partnerNames])];
+  const performerMatches = await repository.getPerformerMatches(allNames);
+
+  for (const card of cards) {
+    card.femaleTagPartners = [];
+    card.maleTagPartners = [];
+  }
+
+  const normalizeName = (name) =>
+    name.replace(/\u00a0/g, " ").replace(/\s+/g, " ").trim().toLowerCase();
+
+  for (const card of cards) {
+    if (!card.sourceUrl) continue;
+    const detailPage = await context.newPage();
+    try {
+      await detailPage.goto(card.sourceUrl, { waitUntil: "domcontentloaded", timeout: timeoutMs });
+      const detailAgree = detailPage.locator("button").filter({ hasText: /I\s*AGREE/i });
+      if ((await detailAgree.count()) > 0) {
+        await detailAgree.first().click({ timeout: 5_000 });
+        await detailPage.waitForLoadState("domcontentloaded", { timeout: timeoutMs }).catch(() => {});
+        await detailPage.waitForTimeout(2_000);
+      }
+
+      const cast = await detailPage.evaluate(() => {
+        const headings = [...document.querySelectorAll("h1,h2,h3,h4")]
+          .filter((heading) => /Pornstars\s*\/\s*Cast/i.test(heading.textContent ?? ""));
+        const heading = headings[0];
+        if (!heading) return { femaleCount: null, maleCount: null, names: [] };
+
+        const container = heading.parentElement ?? heading;
+        const text = (container.innerText ?? "").replace(/\s+/g, " ").trim();
+        const summary = text.match(/performed by\s+(\d+)\s+female(?:s)?\s+and\s+(\d+)\s+male/i);
+        const names = [];
+        const seen = new Set();
+        for (const link of container.querySelectorAll('a[href*="/name/"].bold.gen')) {
+          const url = new URL(link.href);
+          if (!/^\/name\/[^/]+\/?$/.test(url.pathname)) continue;
+          const name = (link.textContent ?? "").replace(/\u00a0/g, " ").replace(/\s+/g, " ").trim();
+          const key = name.toLowerCase();
+          if (name && !seen.has(key)) {
+            seen.add(key);
+            names.push(name);
+          }
+        }
+        const primaryImage = document.querySelector("#playpriimage");
+        const primaryImageSrc = primaryImage
+          ? primaryImage.getAttribute("src") || primaryImage.currentSrc || primaryImage.src
+          : null;
+        const sourceLink = document.querySelector("#moviewrap a[href]");
+        return {
+          femaleCount: summary ? Number(summary[1]) : null,
+          maleCount: summary ? Number(summary[2]) : null,
+          names,
+          thumbnailUrl: primaryImageSrc ? new URL(primaryImageSrc, location.href).href : null,
+          sourceUrl: sourceLink?.href ? new URL(sourceLink.href, location.href).href : null,
+        };
+      });
+
+      if (cast.thumbnailUrl) card.thumbnailUrl = cast.thumbnailUrl;
+      if (cast.sourceUrl) card.externalSourceUrl = cast.sourceUrl;
+
+      if (cast.femaleCount !== null && cast.names.length) {
+        const femaleNames = cast.names.slice(0, cast.femaleCount).map(normalizeName);
+        const maleNames = cast.names.slice(cast.femaleCount, cast.femaleCount + (cast.maleCount ?? 0)).map(normalizeName);
+        for (const partner of card.withPartners) {
+          const key = normalizeName(partner.name);
+          if (key === normalizeName(mainPerformerName)) continue;
+          if (femaleNames.includes(key)) card.femaleTagPartners.push(partner.name);
+          if (maleNames.includes(key)) card.maleTagPartners.push(partner.name);
+        }
+      }
+    } catch (error) {
+      console.log(`Could not inspect scene cast ${card.sourceUrl}: ${error.message}`);
+    } finally {
+      await detailPage.close();
+    }
+  }
+
+  await page.close();
+  return { cards, performerMatches };
+}
+
 export async function openPerformerAndFirstScene({
   context,
   performerUrl,
@@ -72,12 +332,12 @@ export async function openPerformerAndFirstScene({
   const page = await context.newPage();
   page.setDefaultTimeout(timeoutMs);
 
-  console.log(`\nOpening performer page: ${performerUrl}`);
+  if (!countOnly) console.log(`\nOpening performer page: ${performerUrl}`);
   const performerResponse = await page.goto(performerUrl, {
     waitUntil: "domcontentloaded",
     timeout: timeoutMs,
   });
-  console.log(`Performer HTTP status: ${performerResponse?.status() ?? "unknown"}`);
+  if (!countOnly) console.log(`Performer HTTP status: ${performerResponse?.status() ?? "unknown"}`);
 
   await page.waitForLoadState("domcontentloaded", { timeout: timeoutMs }).catch(() => {});
 
@@ -94,11 +354,29 @@ export async function openPerformerAndFirstScene({
     }
   }
 
-  if (ageGateAccepted) {
+  if (ageGateAccepted && !countOnly) {
     console.log("Age-confirmation button clicked.");
   }
 
   await page.waitForTimeout(2_000);
+
+  if (countOnly) {
+    const result = await countSceneUrlsAcrossPagination(page);
+    console.log(`SCENE COUNT: ${result.count}`);
+
+    if (keepOpen) {
+      const rl = readline.createInterface({ input, output });
+      console.log("\nThe browser will remain open. Inspect it, then press Enter to close.");
+      await rl.question("");
+      rl.close();
+    }
+
+    return {
+      performerUrl: page.url(),
+      sceneCount: result.count,
+      pageCount: result.pageCount,
+    };
+  }
 
   const performerSnapshot = await page.evaluate(() => ({
     title: document.title,
@@ -132,25 +410,6 @@ export async function openPerformerAndFirstScene({
   console.log("Age-gate elements:");
   for (const element of performerSnapshot.ageGateElements) {
     console.log(JSON.stringify(element));
-  }
-
-  if (countOnly) {
-    const result = await countSceneUrlsAcrossPagination(page);
-    console.log(`\nSCENE COUNT: ${result.count}`);
-    console.log(`PAGINATION PAGES VISITED: ${result.pageCount}`);
-
-    if (keepOpen) {
-      const rl = readline.createInterface({ input, output });
-      console.log("\nThe browser will remain open. Inspect it, then press Enter to close.");
-      await rl.question("");
-      rl.close();
-    }
-
-    return {
-      performerUrl: performerSnapshot.url,
-      sceneCount: result.count,
-      pageCount: result.pageCount,
-    };
   }
 
   const sceneAnchors = await page.evaluate(() => {
