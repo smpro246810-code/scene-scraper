@@ -4,6 +4,24 @@ import { chromium } from "playwright";
 
 const DEFAULT_TIMEOUT_MS = 45_000;
 
+function durationToSeconds(value) {
+  if (!value) return null;
+  const text = value.trim();
+  const clock = text.match(/^(?:(\d+):)?(\d{1,2}):(\d{2})$/);
+  if (clock) return Number(clock[1] ?? 0) * 3600 + Number(clock[2]) * 60 + Number(clock[3]);
+
+  let seconds = 0;
+  let matched = false;
+  const unitPattern = /(\d+(?:\.\d+)?)\s*(hours?|hrs?|h|minutes?|mins?|m|seconds?|secs?|s)\b/gi;
+  for (const match of text.matchAll(unitPattern)) {
+    matched = true;
+    const amount = Number(match[1]);
+    const unit = match[2].toLowerCase();
+    seconds += amount * (unit.startsWith("h") ? 3600 : unit.startsWith("m") ? 60 : 1);
+  }
+  return matched ? Math.round(seconds) : null;
+}
+
 function printableText(value, limit = 1_600) {
   const text = (value ?? "").replace(/\s+/g, " ").trim();
   return text.length > limit ? `${text.slice(0, limit)}...` : text;
@@ -213,6 +231,7 @@ export async function inspectOneScene({ context, sceneUrl, performerUrl, timeout
       url: location.href,
       bodyPreview: body.slice(0, 3_500),
       releaseDate: releaseDateMatch?.[0] ?? null,
+      durationText: body.match(/\bDuration\s*:\s*([^*|]+?)(?=\s*(?:\*|\||Movie Segment:|Site:|Categories:|$))/i)?.[1]?.trim() ?? null,
       thumbnailUrl: primaryImageSrc ? new URL(primaryImageSrc, location.href).href : null,
       sourceUrl: sourceLink?.href ? new URL(sourceLink.href, location.href).href : null,
       femaleCount,
@@ -227,6 +246,7 @@ export async function inspectOneScene({ context, sceneUrl, performerUrl, timeout
       maleCastNames: maleCount === null ? [] : names.slice(femaleCount ?? 0, (femaleCount ?? 0) + maleCount),
     };
   });
+  detail.durationSeconds = durationToSeconds(detail.durationText);
   await detailPage.close();
 
   const cardPage = await context.newPage();
@@ -352,6 +372,7 @@ export async function scrapeSceneCards(context, performerUrl, repository, mainPe
           siteName: labeledValue("Site"),
           webserieName: labeledValue("Webserie"),
           releaseDate: releaseDateMatch?.[0] ?? null,
+          durationText: bodyText.match(/\bDuration\s*:\s*([^*|]+?)(?=\s*(?:\*|\||Movie Segment:|Site:|Categories:|$))/i)?.[1]?.trim() ?? null,
           thumbnailUrl: primaryImageSrc ? new URL(primaryImageSrc, location.href).href : null,
           sourceUrl: sourceLink?.href ? new URL(sourceLink.href, location.href).href : null,
         };
@@ -360,6 +381,7 @@ export async function scrapeSceneCards(context, performerUrl, repository, mainPe
       if (cast.thumbnailUrl) card.thumbnailUrl = cast.thumbnailUrl;
       if (cast.sourceUrl) card.externalSourceUrl = cast.sourceUrl;
       if (cast.releaseDate) card.releaseDate = cast.releaseDate;
+      card.durationSeconds = durationToSeconds(cast.durationText);
       card.groupName = cast.groupName ?? null;
       card.networkName = cast.networkName ?? null;
       card.detailStudioName = cast.studioName ?? null;
