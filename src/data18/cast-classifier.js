@@ -28,12 +28,7 @@ export function createCastClassifier({
   const maleNames = readNameList(maleListPath);
   const transNames = readNameList(transListPath);
 
-  return function classifyCast({
-    castNames,
-    femaleCount,
-    maleCount,
-    mainPerformerName,
-  }) {
+  return function classifyCast({ castNames, femaleCount, maleCount, mainPerformerName }) {
     const names = [...new Set((castNames ?? []).map((name) => name.trim()).filter(Boolean))];
     const mainKey = normalizeCastName(mainPerformerName);
     const withoutMain = names.filter((name) => normalizeCastName(name) !== mainKey);
@@ -43,9 +38,7 @@ export function createCastClassifier({
     const unknown = [];
 
     if (femaleCount !== null || (maleCount ?? 0) > 0) {
-      const explicitFemale = femaleCount === null
-        ? []
-        : withoutMain.slice(0, femaleCount);
+      const explicitFemale = femaleCount === null ? [] : withoutMain.slice(0, femaleCount);
       const explicitMale = maleCount
         ? withoutMain.slice(femaleCount ?? 0, (femaleCount ?? 0) + maleCount)
         : [];

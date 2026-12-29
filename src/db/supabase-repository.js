@@ -12,15 +12,15 @@ export class SupabaseRepository {
 
   async getPerformerMatches(names) {
     const normalize = (name) =>
-      name.replace(/\u00a0/g, " ").replace(/\s+/g, " ").trim().toLowerCase();
-    const uniqueNames = [
-      ...new Set(names.map((name) => normalize(name)).filter(Boolean)),
-    ];
+      name
+        .replace(/\u00a0/g, " ")
+        .replace(/\s+/g, " ")
+        .trim()
+        .toLowerCase();
+    const uniqueNames = [...new Set(names.map((name) => normalize(name)).filter(Boolean))];
     if (!uniqueNames.length) return new Map();
 
-    const { data, error } = await this.client
-      .from("Performers")
-      .select("id, Name");
+    const { data, error } = await this.client.from("Performers").select("id, Name");
     if (error) throw error;
 
     const matches = new Map();
@@ -66,7 +66,9 @@ export class SupabaseRepository {
     if (existing) {
       const update = Object.fromEntries(
         Object.entries(scene).filter(([key, value]) => {
-          if (key === "Network/Studio" || key === "Site/Webserie") return value !== undefined;
+          if (key === "Network/Studio" || key === "Site/Webserie" || key === "TeleLabel") {
+            return value !== undefined;
+          }
           return value !== null && value !== undefined && value !== "";
         }),
       );
@@ -80,11 +82,7 @@ export class SupabaseRepository {
       return { id: data.id, action: "update" };
     }
 
-    const { data, error } = await this.client
-      .from("Scenes")
-      .insert(scene)
-      .select("id")
-      .single();
+    const { data, error } = await this.client.from("Scenes").insert(scene).select("id").single();
     if (error) throw error;
     return { id: data.id, action: "insert" };
   }
@@ -168,32 +166,31 @@ export class SupabaseRepository {
 
     const resolveChildName = (value) => {
       if (!value) return null;
-      const exact = [...mapping.childMap.values()].flat()
+      const exact = [...mapping.childMap.values()]
+        .flat()
         .find((item) => normalize(item.childName) === normalize(value));
       if (exact) return exact.childName;
 
-      const candidates = [...mapping.childMap.values()].flat()
-        .filter((item) => {
-          const childName = normalize(item.childName);
-          const shortName = normalize(value);
-          return childName === shortName ||
-            childName.endsWith(` ${shortName}`);
-        });
+      const candidates = [...mapping.childMap.values()].flat().filter((item) => {
+        const childName = normalize(item.childName);
+        const shortName = normalize(value);
+        return childName === shortName || childName.endsWith(` ${shortName}`);
+      });
       if (candidates.length === 1) return candidates[0].childName;
       return null;
     };
     const resolvedWebserieName = resolveChildName(webserieName);
     const resolvedSiteName = resolveChildName(siteName);
 
-    const studioMappings = studioName
-      ? mapping.childMap.get(normalize(studioName)) ?? []
-      : [];
-    const siteMappings = (resolvedSiteName ?? siteName)
-      ? mapping.childMap.get(normalize(resolvedSiteName ?? siteName)) ?? []
-      : [];
-    const webserieMappings = (resolvedWebserieName ?? webserieName)
-      ? mapping.childMap.get(normalize(resolvedWebserieName ?? webserieName)) ?? []
-      : [];
+    const studioMappings = studioName ? (mapping.childMap.get(normalize(studioName)) ?? []) : [];
+    const siteMappings =
+      (resolvedSiteName ?? siteName)
+        ? (mapping.childMap.get(normalize(resolvedSiteName ?? siteName)) ?? [])
+        : [];
+    const webserieMappings =
+      (resolvedWebserieName ?? webserieName)
+        ? (mapping.childMap.get(normalize(resolvedWebserieName ?? webserieName)) ?? [])
+        : [];
 
     let networkStudio = null;
     if (groupName) {
@@ -204,29 +201,22 @@ export class SupabaseRepository {
       if (studioMappings.length === 1) {
         networkStudio = studioMappings[0].distributor;
       } else if (studioMappings.length === 0) {
-        networkStudio =
-          mapping.distributors.get(normalize(studioName)) ??
-          studioName;
+        networkStudio = mapping.distributors.get(normalize(studioName)) ?? studioName;
       } else {
         networkStudio = studioName;
       }
     } else {
       const fallbackName =
-        resolvedSiteName ??
-        resolvedWebserieName ??
-        siteName ??
-        webserieName ??
-        null;
-      const fallbackMappings =
-        siteMappings.length ? siteMappings :
-        webserieMappings.length ? webserieMappings :
-        [];
+        resolvedSiteName ?? resolvedWebserieName ?? siteName ?? webserieName ?? null;
+      const fallbackMappings = siteMappings.length
+        ? siteMappings
+        : webserieMappings.length
+          ? webserieMappings
+          : [];
       if (fallbackMappings.length === 1) {
         networkStudio = fallbackMappings[0].distributor;
       } else if (fallbackName) {
-        networkStudio =
-          mapping.distributors.get(normalize(fallbackName)) ??
-          fallbackName;
+        networkStudio = mapping.distributors.get(normalize(fallbackName)) ?? fallbackName;
       }
     }
 
@@ -236,12 +226,7 @@ export class SupabaseRepository {
     } else if (studioName && studioMappings.length === 1) {
       siteWebserie = studioName;
     } else if (studioName && studioMappings.length === 0) {
-      siteWebserie =
-        resolvedSiteName ??
-        resolvedWebserieName ??
-        siteName ??
-        webserieName ??
-        null;
+      siteWebserie = resolvedSiteName ?? resolvedWebserieName ?? siteName ?? webserieName ?? null;
     } else if (studioName) {
       siteWebserie = studioName;
     } else {

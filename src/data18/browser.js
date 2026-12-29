@@ -65,8 +65,10 @@ async function collectVideoStills(page, timeoutMs) {
   if (!sequence) return [imageUrl];
   const start = Number(sequence[2]);
   const count = Math.max(1, thumbnailCount);
-  return Array.from({ length: count }, (_, offset) =>
-    `${sequence[1]}${String(start + offset).padStart(sequence[2].length, "0")}${sequence[3]}${sequence[4] ?? ""}`,
+  return Array.from(
+    { length: count },
+    (_, offset) =>
+      `${sequence[1]}${String(start + offset).padStart(sequence[2].length, "0")}${sequence[3]}${sequence[4] ?? ""}`,
   );
 }
 
@@ -141,7 +143,10 @@ async function collectSceneCards(page, timeoutMs) {
       };
 
       return [...document.querySelectorAll('[id^="item"]')].map((card) => {
-        const text = (card.innerText ?? "").replace(/\u00a0/g, " ").replace(/\s+/g, " ").trim();
+        const text = (card.innerText ?? "")
+          .replace(/\u00a0/g, " ")
+          .replace(/\s+/g, " ")
+          .trim();
         const numberMatch = text.match(/#(\d+)/);
         const titleLink = card.querySelector(".gen12.bold");
         const sceneLink =
@@ -156,12 +161,17 @@ async function collectSceneCards(page, timeoutMs) {
         const withLinks = withParagraph
           ? [...withParagraph.querySelectorAll('a[href*="/name/"]')]
               .map((link) => ({
-                name: (link.textContent ?? "").replace(/\u00a0/g, " ").replace(/\s+/g, " ").trim(),
+                name: (link.textContent ?? "")
+                  .replace(/\u00a0/g, " ")
+                  .replace(/\s+/g, " ")
+                  .trim(),
                 url: link.href,
               }))
               .filter((partner) => partner.name)
           : [];
-        const studioLink = studioParagraph?.querySelector('a[href*="/studios/"], a[href*="/sites/"]');
+        const studioLink = studioParagraph?.querySelector(
+          'a[href*="/studios/"], a[href*="/sites/"]',
+        );
 
         return {
           cardId: card.id,
@@ -172,7 +182,10 @@ async function collectSceneCards(page, timeoutMs) {
           thumbnailUrl: image?.src ? new URL(image.src, location.href).href : null,
           isVr: /VR video/i.test(card.innerText ?? ""),
           label: studioParagraph
-            ? (studioParagraph.textContent ?? "").replace(/\u00a0/g, " ").replace(/\s+/g, " ").trim()
+            ? (studioParagraph.textContent ?? "")
+                .replace(/\u00a0/g, " ")
+                .replace(/\s+/g, " ")
+                .trim()
             : null,
           studioName: (studioLink?.textContent ?? "").replace(/\s+/g, " ").trim() || null,
           studioUrl: studioLink?.href ?? null,
@@ -203,7 +216,12 @@ async function collectSceneCards(page, timeoutMs) {
   return [...cardsById.values()];
 }
 
-export async function inspectOneScene({ context, sceneUrl, performerUrl, timeoutMs = DEFAULT_TIMEOUT_MS }) {
+export async function inspectOneScene({
+  context,
+  sceneUrl,
+  performerUrl,
+  timeoutMs = DEFAULT_TIMEOUT_MS,
+}) {
   const detailPage = await context.newPage();
   detailPage.setDefaultTimeout(timeoutMs);
   await detailPage.goto(sceneUrl, { waitUntil: "domcontentloaded", timeout: timeoutMs });
@@ -215,9 +233,13 @@ export async function inspectOneScene({ context, sceneUrl, performerUrl, timeout
   }
 
   const detail = await detailPage.evaluate(() => {
-    const body = (document.body?.innerText ?? "").replace(/\u00a0/g, " ").replace(/\s+/g, " ").trim();
-    const heading = [...document.querySelectorAll("h1,h2,h3,h4")]
-      .find((element) => /Pornstars\s*\/\s*Cast/i.test(element.textContent ?? ""));
+    const body = (document.body?.innerText ?? "")
+      .replace(/\u00a0/g, " ")
+      .replace(/\s+/g, " ")
+      .trim();
+    const heading = [...document.querySelectorAll("h1,h2,h3,h4")].find((element) =>
+      /Pornstars\s*\/\s*Cast/i.test(element.textContent ?? ""),
+    );
     const container = heading?.parentElement ?? heading;
     const containerText = container ? (container.innerText ?? "").replace(/\s+/g, " ").trim() : "";
     const femaleMatch = containerText.match(/performed by\s+(\d+)\s+female/i);
@@ -225,7 +247,7 @@ export async function inspectOneScene({ context, sceneUrl, performerUrl, timeout
     const names = [];
     const castBlocks = container
       ? [...container.querySelectorAll("div")]
-          .filter((block) => block.querySelector(':scope > div a.bold.gen, a.bold.gen'))
+          .filter((block) => block.querySelector(":scope > div a.bold.gen, a.bold.gen"))
           .filter((block) => {
             const text = block.querySelector("a.bold.gen")?.textContent ?? "";
             return text.trim().length > 0;
@@ -239,7 +261,10 @@ export async function inspectOneScene({ context, sceneUrl, performerUrl, timeout
       for (const link of castLinks) {
         const url = new URL(link.href);
         if (!/^\/name\/[^/]+\/?$/.test(url.pathname)) continue;
-        const name = (link.textContent ?? "").replace(/\u00a0/g, " ").replace(/\s+/g, " ").trim();
+        const name = (link.textContent ?? "")
+          .replace(/\u00a0/g, " ")
+          .replace(/\s+/g, " ")
+          .trim();
         const key = name.toLowerCase();
         if (name && !seen.has(key)) {
           seen.add(key);
@@ -268,14 +293,16 @@ export async function inspectOneScene({ context, sceneUrl, performerUrl, timeout
     const releaseDateMatch = body.match(
       /(January|February|March|April|May|June|July|August|September|October|November|December)\s+\d{1,2},\s+\d{4}/i,
     );
-    const storyBold = [...document.querySelectorAll("b")]
-      .find((bold) => /^Story$/i.test((bold.textContent ?? "").trim()));
+    const storyBold = [...document.querySelectorAll("b")].find((bold) =>
+      /^Story$/i.test((bold.textContent ?? "").trim()),
+    );
     const storyElement = storyBold?.closest("div, p") ?? null;
     let story = null;
     if (storyElement) {
       story = storyElement.cloneNode(true);
-      const storyLabel = [...story.querySelectorAll("b")]
-        .find((bold) => /^Story$/i.test((bold.textContent ?? "").trim()));
+      const storyLabel = [...story.querySelectorAll("b")].find((bold) =>
+        /^Story$/i.test((bold.textContent ?? "").trim()),
+      );
       if (storyLabel) storyLabel.remove();
       story = (story.textContent ?? "")
         .replace(/\u00a0/g, " ")
@@ -285,27 +312,33 @@ export async function inspectOneScene({ context, sceneUrl, performerUrl, timeout
         .trim();
       if (!story) story = null;
     }
-    const sceneHeading = [...document.querySelectorAll("h2")]
-      .find((heading) => /^Porn Scene Information$/i.test((heading.textContent ?? "").trim()));
+    const sceneHeading = [...document.querySelectorAll("h2")].find((heading) =>
+      /^Porn Scene Information$/i.test((heading.textContent ?? "").trim()),
+    );
     const sceneInfo = sceneHeading?.parentElement?.closest("div.gen12") ?? null;
     const sceneType = sceneInfo
       ? [...sceneInfo.querySelectorAll("span")]
-          .filter((span) => /(?:^|;\s*)color\s*:\s*red(?:\s*!important)?\s*(?:;|$)/i.test(span.getAttribute("style") ?? ""))
+          .filter((span) =>
+            /(?:^|;\s*)color\s*:\s*red(?:\s*!important)?\s*(?:;|$)/i.test(
+              span.getAttribute("style") ?? "",
+            ),
+          )
           .flatMap((span) => [...span.querySelectorAll("b, strong")])
-          .map((label) => (label.textContent ?? "")
-            .replace(/\u00a0/g, " ")
-            .replace(/\s+/g, " ")
-            .trim())
+          .map((label) =>
+            (label.textContent ?? "")
+              .replace(/\u00a0/g, " ")
+              .replace(/\s+/g, " ")
+              .trim(),
+          )
           .filter((value, index, values) => value && values.indexOf(value) === index)
           .join(", ") || null
       : null;
-    const categoriesElement = [...document.querySelectorAll("div")]
-      .find((element) =>
+    const categoriesElement = [...document.querySelectorAll("div")].find(
+      (element) =>
         [...element.children].some((child) =>
           /^Categories:$/i.test((child.textContent ?? "").replace(/\u00a0/g, " ").trim()),
-        ) &&
-        element.querySelectorAll('a[href*="/tags/"]').length > 0,
-      );
+        ) && element.querySelectorAll('a[href*="/tags/"]').length > 0,
+    );
     const categories = {};
     if (categoriesElement) {
       let currentKey = "Category";
@@ -318,9 +351,7 @@ export async function inspectOneScene({ context, sceneUrl, performerUrl, timeout
           .replace(/[,;]+$/g, "")
           .trim();
         if (!values) return;
-        categories[name] = categories[name]
-          ? `${categories[name]}, ${values}`
-          : values;
+        categories[name] = categories[name] ? `${categories[name]}, ${values}` : values;
       };
 
       for (const node of categoriesElement.childNodes) {
@@ -369,7 +400,12 @@ export async function inspectOneScene({ context, sceneUrl, performerUrl, timeout
       story,
       sceneType,
       categories,
-      durationText: body.match(/\bDuration\s*:\s*([^*|]+?)(?=\s*(?:\*|\||Movie Segment:|Site:|Categories:|$))/i)?.[1]?.trim() ?? null,
+      durationText:
+        body
+          .match(
+            /\bDuration\s*:\s*([^*|]+?)(?=\s*(?:\*|\||Movie Segment:|Site:|Categories:|$))/i,
+          )?.[1]
+          ?.trim() ?? null,
       thumbnailUrl: primaryImageSrc ? new URL(primaryImageSrc, location.href).href : null,
       sourceUrl: sourceLink?.href ? new URL(sourceLink.href, location.href).href : null,
       femaleCount,
@@ -381,7 +417,8 @@ export async function inspectOneScene({ context, sceneUrl, performerUrl, timeout
       webserieName,
       castNames: names,
       femaleCastNames: femaleCount === null ? [] : names.slice(0, femaleCount),
-      maleCastNames: maleCount === null ? [] : names.slice(femaleCount ?? 0, (femaleCount ?? 0) + maleCount),
+      maleCastNames:
+        maleCount === null ? [] : names.slice(femaleCount ?? 0, (femaleCount ?? 0) + maleCount),
     };
   });
   detail.durationSeconds = durationToSeconds(detail.durationText);
@@ -401,18 +438,32 @@ export async function inspectOneScene({ context, sceneUrl, performerUrl, timeout
   await cardPage.close();
 
   const requestedPath = new URL(sceneUrl).pathname.replace(/\/+$/, "");
-  const card = cards.find((item) => item.sourceUrl &&
-    new URL(item.sourceUrl).pathname.replace(/\/+$/, "") === requestedPath);
+  const card = cards.find(
+    (item) =>
+      item.sourceUrl && new URL(item.sourceUrl).pathname.replace(/\/+$/, "") === requestedPath,
+  );
 
   console.log("\nSCENE INSPECTION");
-  console.log(JSON.stringify({
-    card: card ?? null,
-    detail,
-  }, null, 2));
+  console.log(
+    JSON.stringify(
+      {
+        card: card ?? null,
+        detail,
+      },
+      null,
+      2,
+    ),
+  );
   return { card: card ?? null, detail };
 }
 
-export async function scrapeSceneCards(context, performerUrl, repository, mainPerformerName, timeoutMs = DEFAULT_TIMEOUT_MS) {
+export async function scrapeSceneCards(
+  context,
+  performerUrl,
+  repository,
+  mainPerformerName,
+  timeoutMs = DEFAULT_TIMEOUT_MS,
+) {
   const page = await context.newPage();
   page.setDefaultTimeout(timeoutMs);
   await page.goto(performerUrl, { waitUntil: "domcontentloaded", timeout: timeoutMs });
@@ -434,7 +485,11 @@ export async function scrapeSceneCards(context, performerUrl, repository, mainPe
   }
 
   const normalizeName = (name) =>
-    name.replace(/\u00a0/g, " ").replace(/\s+/g, " ").trim().toLowerCase();
+    name
+      .replace(/\u00a0/g, " ")
+      .replace(/\s+/g, " ")
+      .trim()
+      .toLowerCase();
 
   for (const card of cards) {
     if (!card.sourceUrl) continue;
@@ -444,27 +499,37 @@ export async function scrapeSceneCards(context, performerUrl, repository, mainPe
       const detailAgree = detailPage.locator("button").filter({ hasText: /I\s*AGREE/i });
       if ((await detailAgree.count()) > 0) {
         await detailAgree.first().click({ timeout: 5_000 });
-        await detailPage.waitForLoadState("domcontentloaded", { timeout: timeoutMs }).catch(() => {});
+        await detailPage
+          .waitForLoadState("domcontentloaded", { timeout: timeoutMs })
+          .catch(() => {});
         await detailPage.waitForTimeout(2_000);
       }
 
       const cast = await detailPage.evaluate(() => {
-        const sceneHeading = [...document.querySelectorAll("h2")]
-          .find((heading) => /^Porn Scene Information$/i.test((heading.textContent ?? "").trim()));
+        const sceneHeading = [...document.querySelectorAll("h2")].find((heading) =>
+          /^Porn Scene Information$/i.test((heading.textContent ?? "").trim()),
+        );
         const sceneInfo = sceneHeading?.parentElement?.closest("div.gen12") ?? null;
         const sceneType = sceneInfo
           ? [...sceneInfo.querySelectorAll("span")]
-              .filter((span) => /(?:^|;\s*)color\s*:\s*red(?:\s*!important)?\s*(?:;|$)/i.test(span.getAttribute("style") ?? ""))
+              .filter((span) =>
+                /(?:^|;\s*)color\s*:\s*red(?:\s*!important)?\s*(?:;|$)/i.test(
+                  span.getAttribute("style") ?? "",
+                ),
+              )
               .flatMap((span) => [...span.querySelectorAll("b, strong")])
-              .map((label) => (label.textContent ?? "")
-                .replace(/\u00a0/g, " ")
-                .replace(/\s+/g, " ")
-                .trim())
+              .map((label) =>
+                (label.textContent ?? "")
+                  .replace(/\u00a0/g, " ")
+                  .replace(/\s+/g, " ")
+                  .trim(),
+              )
               .filter((value, index, values) => value && values.indexOf(value) === index)
               .join(", ") || null
           : null;
-        const headings = [...document.querySelectorAll("h1,h2,h3,h4")]
-          .filter((heading) => /Pornstars\s*\/\s*Cast/i.test(heading.textContent ?? ""));
+        const headings = [...document.querySelectorAll("h1,h2,h3,h4")].filter((heading) =>
+          /Pornstars\s*\/\s*Cast/i.test(heading.textContent ?? ""),
+        );
         const heading = headings[0];
         if (!heading) return { femaleCount: null, maleCount: null, names: [], sceneType };
 
@@ -477,7 +542,10 @@ export async function scrapeSceneCards(context, performerUrl, repository, mainPe
         for (const link of container.querySelectorAll('a[href*="/name/"].bold.gen')) {
           const url = new URL(link.href);
           if (!/^\/name\/[^/]+\/?$/.test(url.pathname)) continue;
-          const name = (link.textContent ?? "").replace(/\u00a0/g, " ").replace(/\s+/g, " ").trim();
+          const name = (link.textContent ?? "")
+            .replace(/\u00a0/g, " ")
+            .replace(/\s+/g, " ")
+            .trim();
           const key = name.toLowerCase();
           if (name && !seen.has(key)) {
             seen.add(key);
@@ -515,28 +583,30 @@ export async function scrapeSceneCards(context, performerUrl, repository, mainPe
         const releaseDateMatch = bodyText.match(
           /(January|February|March|April|May|June|July|August|September|October|November|December)\s+\d{1,2},\s+\d{4}/i,
         );
-        const storyBold = [...document.querySelectorAll("b")]
-          .find((bold) => /^Story$/i.test((bold.textContent ?? "").trim()));
+        const storyBold = [...document.querySelectorAll("b")].find((bold) =>
+          /^Story$/i.test((bold.textContent ?? "").trim()),
+        );
         const storyElement = storyBold?.closest("div, p") ?? null;
         let story = null;
         if (storyElement) {
           const clone = storyElement.cloneNode(true);
-          const label = [...clone.querySelectorAll("b")]
-            .find((bold) => /^Story$/i.test((bold.textContent ?? "").trim()));
+          const label = [...clone.querySelectorAll("b")].find((bold) =>
+            /^Story$/i.test((bold.textContent ?? "").trim()),
+          );
           if (label) label.remove();
-          story = (clone.textContent ?? "")
-            .replace(/\u00a0/g, " ")
-            .replace(/^[\s]*[-–—]\s*/, "")
-            .replace(/\s+/g, " ")
-            .trim() || null;
+          story =
+            (clone.textContent ?? "")
+              .replace(/\u00a0/g, " ")
+              .replace(/^[\s]*[-–—]\s*/, "")
+              .replace(/\s+/g, " ")
+              .trim() || null;
         }
-        const categoriesElement = [...document.querySelectorAll("div")]
-          .find((element) =>
+        const categoriesElement = [...document.querySelectorAll("div")].find(
+          (element) =>
             [...element.children].some((child) =>
               /^Categories:$/i.test((child.textContent ?? "").replace(/\u00a0/g, " ").trim()),
-            ) &&
-            element.querySelectorAll('a[href*="/tags/"]').length > 0,
-          );
+            ) && element.querySelectorAll('a[href*="/tags/"]').length > 0,
+        );
         const categories = {};
         if (categoriesElement) {
           let currentKey = "Category";
@@ -548,9 +618,10 @@ export async function scrapeSceneCards(context, performerUrl, repository, mainPe
                 .replace(/^\s*,?\s*/, "")
                 .replace(/,?\s*$/, "")
                 .trim();
-              if (text) categories[currentKey] = categories[currentKey]
-                ? `${categories[currentKey]}, ${text}`
-                : text;
+              if (text)
+                categories[currentKey] = categories[currentKey]
+                  ? `${categories[currentKey]}, ${text}`
+                  : text;
               continue;
             }
             if (!(node instanceof HTMLElement)) continue;
@@ -561,10 +632,14 @@ export async function scrapeSceneCards(context, performerUrl, repository, mainPe
               continue;
             }
             if (node.matches("a")) {
-              const value = (node.textContent ?? "").replace(/\u00a0/g, " ").replace(/\s+/g, " ").trim();
-              if (value) categories[currentKey] = categories[currentKey]
-                ? `${categories[currentKey]}, ${value}`
-                : value;
+              const value = (node.textContent ?? "")
+                .replace(/\u00a0/g, " ")
+                .replace(/\s+/g, " ")
+                .trim();
+              if (value)
+                categories[currentKey] = categories[currentKey]
+                  ? `${categories[currentKey]}, ${value}`
+                  : value;
               continue;
             }
             if (node.matches("span")) {
@@ -590,7 +665,12 @@ export async function scrapeSceneCards(context, performerUrl, repository, mainPe
           story,
           sceneType,
           categories,
-          durationText: bodyText.match(/\bDuration\s*:\s*([^*|]+?)(?=\s*(?:\*|\||Movie Segment:|Site:|Categories:|$))/i)?.[1]?.trim() ?? null,
+          durationText:
+            bodyText
+              .match(
+                /\bDuration\s*:\s*([^*|]+?)(?=\s*(?:\*|\||Movie Segment:|Site:|Categories:|$))/i,
+              )?.[1]
+              ?.trim() ?? null,
           thumbnailUrl: primaryImageSrc ? new URL(primaryImageSrc, location.href).href : null,
           sourceUrl: sourceLink?.href ? new URL(sourceLink.href, location.href).href : null,
         };
@@ -616,7 +696,9 @@ export async function scrapeSceneCards(context, performerUrl, repository, mainPe
       if (cast.femaleCount !== null && cast.names.length) {
         const femaleNames = cast.names.slice(0, cast.femaleCount).map(normalizeName);
         const maleCount = cast.maleCount ?? 0;
-        const maleNames = cast.names.slice(cast.femaleCount, cast.femaleCount + maleCount).map(normalizeName);
+        const maleNames = cast.names
+          .slice(cast.femaleCount, cast.femaleCount + maleCount)
+          .map(normalizeName);
         for (const partner of card.withPartners) {
           const key = normalizeName(partner.name);
           if (key === normalizeName(mainPerformerName)) continue;
@@ -696,7 +778,9 @@ export async function openPerformerAndFirstScene({
     url: location.href,
     bodyText: document.body?.innerText?.replace(/\s+/g, " ").trim().slice(0, 2_500) ?? "",
     ageGateElements: [...document.querySelectorAll("*")]
-      .filter((element) => /^I\s*AGREE$|^ENTER$/i.test((element.textContent ?? "").replace(/\s+/g, " ").trim()))
+      .filter((element) =>
+        /^I\s*AGREE$|^ENTER$/i.test((element.textContent ?? "").replace(/\s+/g, " ").trim()),
+      )
       .slice(0, 20)
       .map((element) => ({
         tag: element.tagName,
@@ -785,7 +869,12 @@ export async function openPerformerAndFirstScene({
           ? lowerText.indexOf(followingLabel.toLowerCase(), valueStart)
           : -1;
         const valueEnd = followingStart >= 0 ? followingStart : bodyText.length;
-        return bodyText.slice(valueStart, valueEnd).replace(/^[^\w]+/, "").trim() || null;
+        return (
+          bodyText
+            .slice(valueStart, valueEnd)
+            .replace(/^[^\w]+/, "")
+            .trim() || null
+        );
       };
 
       return {

@@ -6,12 +6,13 @@ import {
 } from "./data18/browser.js";
 import { createCastClassifier } from "./data18/cast-classifier.js";
 import { SupabaseRepository } from "./db/supabase-repository.js";
+import { formatTitle } from "./title-formatter.js";
 
 function mainPerformerNameFromUrl(url) {
   const slug = new URL(url).pathname.split("/").filter(Boolean).at(-1) ?? "";
   return slug
     .split("-")
-    .map((part) => part ? `${part[0].toUpperCase()}${part.slice(1)}` : "")
+    .map((part) => (part ? `${part[0].toUpperCase()}${part.slice(1)}` : ""))
     .join(" ");
 }
 
@@ -22,18 +23,57 @@ function toIsoDate(value) {
   );
   if (!match) return null;
   const monthNames = [
-    "January", "February", "March", "April", "May", "June",
-    "July", "August", "September", "October", "November", "December",
+    "January",
+    "February",
+    "March",
+    "April",
+    "May",
+    "June",
+    "July",
+    "August",
+    "September",
+    "October",
+    "November",
+    "December",
   ];
-  const month = monthNames.findIndex(
-    (name) => name.toLowerCase() === match[1].toLowerCase(),
-  ) + 1;
+  const month = monthNames.findIndex((name) => name.toLowerCase() === match[1].toLowerCase()) + 1;
   if (month <= 0) return null;
   return `${match[3]}-${String(month).padStart(2, "0")}-${String(Number(match[2])).padStart(2, "0")}`;
 }
 
 function normalizeName(value) {
-  return String(value ?? "").replace(/\u00a0/g, " ").replace(/\s+/g, " ").trim();
+  return String(value ?? "")
+    .replace(/\u00a0/g, " ")
+    .replace(/\s+/g, " ")
+    .trim();
+}
+
+function buildTeleLabel({
+  mainPerformerName,
+  femaleTagPartners,
+  transTagPartners,
+  networkStudio,
+  siteWebserie,
+  title,
+}) {
+  const names = [
+    normalizeName(mainPerformerName),
+    ...(femaleTagPartners ?? []).map(normalizeName),
+    ...(transTagPartners ?? []).map(normalizeName),
+  ].filter(Boolean);
+  const uniqueNames = [...new Map(names.map((name) => [name.toLowerCase(), name])).values()];
+  const network = normalizeName(networkStudio);
+  const site = normalizeName(siteWebserie);
+  const sceneTitle = normalizeName(title);
+
+  const parts = [];
+  if (uniqueNames.length) parts.push(uniqueNames.join(" & "));
+  if (network || site) {
+    const networkAndSite = network && site ? `${network} - ${site}` : network || site;
+    parts.push(`(# ${networkAndSite})`);
+  }
+  if (sceneTitle) parts.push(`(~ ${formatTitle(sceneTitle)})`);
+  return parts.join(" ") || null;
 }
 
 function readArgs(argv) {
@@ -112,9 +152,7 @@ try {
         const networkMappings = await repository.loadNetworkMappings();
         const classifyCast = createCastClassifier();
         const mainPerformerName =
-          inspection.detail.femaleCastNames?.find((name) =>
-            name && name !== ""
-          ) ??
+          inspection.detail.femaleCastNames?.find((name) => name && name !== "") ??
           mainPerformerNameFromUrl(args.performerUrl);
         const castResult = classifyCast({
           castNames: inspection.detail.castNames ?? [],
@@ -137,6 +175,13 @@ try {
         if (!sceneId) {
           throw new Error("Could not determine Data18 Scene Id from scene URL");
         }
+        const networkAndSite = repository.mapNetworkAndSite(networkMappings, {
+          groupName: inspection.detail.groupName,
+          networkName: inspection.detail.networkName,
+          studioName: inspection.detail.studioName,
+          siteName: inspection.detail.siteName,
+          webserieName: inspection.detail.webserieName,
+        });
 
         const scene = {
           Name: mainPerformerName,
@@ -153,19 +198,22 @@ try {
           "Female Tag Partners": femaleTagPartners.length ? femaleTagPartners : null,
           "Male Tag Partners": maleTagPartners.length ? maleTagPartners : null,
           "Trans Tag Partners": transTagPartners.length ? transTagPartners : null,
-          ...repository.mapNetworkAndSite(networkMappings, {
-            groupName: inspection.detail.groupName,
-            networkName: inspection.detail.networkName,
-            studioName: inspection.detail.studioName,
-            siteName: inspection.detail.siteName,
-            webserieName: inspection.detail.webserieName,
-          }),
+          ...networkAndSite,
           Title: sceneTitle,
-          "Thumbnail URLs": inspection.detail.thumbnailUrl ? [inspection.detail.thumbnailUrl] : null,
+          TeleLabel: buildTeleLabel({
+            mainPerformerName,
+            femaleTagPartners,
+            transTagPartners,
+            networkStudio: networkAndSite["Network/Studio"],
+            siteWebserie: networkAndSite["Site/Webserie"],
+            title: sceneTitle,
+          }),
+          "Thumbnail URLs": inspection.detail.thumbnailUrl
+            ? [inspection.detail.thumbnailUrl]
+            : null,
           "Source URL": inspection.detail.sourceUrl,
           "Data18/IAFD URL": [args.sceneUrl],
-          "Is VR Video?": inspection.card?.isVr ??
-            /\bVR\b/i.test(inspection.detail.title ?? ""),
+          "Is VR Video?": inspection.card?.isVr ?? /\bVR\b/i.test(inspection.detail.title ?? ""),
           "Data18 Scene Id": sceneId,
         };
         const result = await repository.saveScene(scene);
@@ -177,7 +225,16 @@ try {
         ];
         const matches = await repository.getPerformerMatches(performerNames);
         const linkedIds = performerNames
-          .map((name) => matches.get(name.replace(/\u00a0/g, " ").replace(/\s+/g, " ").trim().toLowerCase())?.id)
+          .map(
+            (name) =>
+              matches.get(
+                name
+                  .replace(/\u00a0/g, " ")
+                  .replace(/\s+/g, " ")
+                  .trim()
+                  .toLowerCase(),
+              )?.id,
+          )
           .filter(Boolean);
         await repository.linkPerformers(result.id, linkedIds);
         console.log(`SAVED SCENE: #${sceneId} (${result.action})`);
@@ -236,16 +293,29 @@ try {
             Duration: card.durationSeconds,
             Story: card.story,
             "Scene Type": card.sceneType ?? null,
-            Categories: card.categories && Object.keys(card.categories).length
-              ? card.categories
-              : null,
+            Categories:
+              card.categories && Object.keys(card.categories).length ? card.categories : null,
             "Video Stills URLs": card.videoStillsUrls?.length ? card.videoStillsUrls : null,
-            "Female Tag Partners": castResult.femaleTagPartners.length ? castResult.femaleTagPartners : null,
-            "Male Tag Partners": castResult.maleTagPartners.length ? castResult.maleTagPartners : null,
-            "Trans Tag Partners": castResult.transTagPartners.length ? castResult.transTagPartners : null,
+            "Female Tag Partners": castResult.femaleTagPartners.length
+              ? castResult.femaleTagPartners
+              : null,
+            "Male Tag Partners": castResult.maleTagPartners.length
+              ? castResult.maleTagPartners
+              : null,
+            "Trans Tag Partners": castResult.transTagPartners.length
+              ? castResult.transTagPartners
+              : null,
             "Network/Studio": networkAndSite["Network/Studio"],
             "Site/Webserie": networkAndSite["Site/Webserie"],
             Title: card.title,
+            TeleLabel: buildTeleLabel({
+              mainPerformerName,
+              femaleTagPartners: castResult.femaleTagPartners,
+              transTagPartners: castResult.transTagPartners,
+              networkStudio: networkAndSite["Network/Studio"],
+              siteWebserie: networkAndSite["Site/Webserie"],
+              title: card.title,
+            }),
             "Thumbnail URLs": card.thumbnailUrl ? [card.thumbnailUrl] : null,
             "Source URL": card.externalSourceUrl ?? null,
             "Data18/IAFD URL": [card.sourceUrl],
@@ -255,7 +325,11 @@ try {
           const result = await repository.saveScene(scene);
 
           const normalize = (name) =>
-            name.replace(/\u00a0/g, " ").replace(/\s+/g, " ").trim().toLowerCase();
+            name
+              .replace(/\u00a0/g, " ")
+              .replace(/\s+/g, " ")
+              .trim()
+              .toLowerCase();
           const linkedNames = [
             mainPerformerName,
             ...castResult.femaleTagPartners,

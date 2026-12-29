@@ -6,7 +6,12 @@
   "description": "Visible-browser Playwright scraper for Data18 scene data",
   "scripts": {
     "start": "node src/cli.js",
-    "check": "node --check src/cli.js && node --check src/config.js && node --check src/data18/browser.js && node --check src/data18/cast-classifier.js && node --check src/db/supabase-repository.js"
+    "check": "node --check src/cli.js && node --check src/config.js && node --check src/data18/browser.js && node --check src/data18/cast-classifier.js && node --check src/db/supabase-repository.js && node --check src/title-formatter.js",
+    "format": "prettier --write \"**/*.{js,json,md}\"",
+    "format:check": "prettier --check \"**/*.{js,json,md}\"",
+    "lint": "eslint src eslint.config.js",
+    "lint:fix": "eslint src eslint.config.js --fix",
+    "validate": "npm run check && npm run lint && npm run format:check"
   },
   "dependencies": {
     "@supabase/supabase-js": "^2.121.0",
@@ -15,5 +20,10 @@
   },
   "engines": {
     "node": ">=22"
+  },
+  "devDependencies": {
+    "eslint": "^10.17.0",
+    "globals": "^17.15.1",
+    "prettier": "^3.10.3"
   }
 }
