@@ -97,6 +97,9 @@ Information section. The `Story` label is removed and whitespace is
 normalized. Text after the story body, such as “Scene description provided by
 site owner,” is not included.
 
+`Scenes.Scene Type` is read from the bold red label in the Porn Scene
+Information footer (for example, `BDSM`). Multiple labels are comma-separated.
+
 `Scenes.Categories` is stored as a JSON object. It is parsed dynamically from
 the `<b>Categories:</b>` section:
 

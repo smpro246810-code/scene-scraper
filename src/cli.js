@@ -143,6 +143,7 @@ try {
           "Release Date": toIsoDate(inspection.detail.releaseDate ?? inspection.card.releaseDate),
           Duration: inspection.detail.durationSeconds,
           Story: inspection.detail.story,
+          "Scene Type": inspection.detail.sceneType ?? null,
           Categories: Object.keys(inspection.detail.categories ?? {}).length
             ? inspection.detail.categories
             : null,
@@ -234,6 +235,7 @@ try {
             "Release Date": toIsoDate(card.releaseDate),
             Duration: card.durationSeconds,
             Story: card.story,
+            "Scene Type": card.sceneType ?? null,
             Categories: card.categories && Object.keys(card.categories).length
               ? card.categories
               : null,

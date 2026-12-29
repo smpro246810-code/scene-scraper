@@ -285,6 +285,20 @@ export async function inspectOneScene({ context, sceneUrl, performerUrl, timeout
         .trim();
       if (!story) story = null;
     }
+    const sceneHeading = [...document.querySelectorAll("h2")]
+      .find((heading) => /^Porn Scene Information$/i.test((heading.textContent ?? "").trim()));
+    const sceneInfo = sceneHeading?.parentElement?.closest("div.gen12") ?? null;
+    const sceneType = sceneInfo
+      ? [...sceneInfo.querySelectorAll("span")]
+          .filter((span) => /(?:^|;\s*)color\s*:\s*red(?:\s*!important)?\s*(?:;|$)/i.test(span.getAttribute("style") ?? ""))
+          .flatMap((span) => [...span.querySelectorAll("b, strong")])
+          .map((label) => (label.textContent ?? "")
+            .replace(/\u00a0/g, " ")
+            .replace(/\s+/g, " ")
+            .trim())
+          .filter((value, index, values) => value && values.indexOf(value) === index)
+          .join(", ") || null
+      : null;
     const categoriesElement = [...document.querySelectorAll("div")]
       .find((element) =>
         [...element.children].some((child) =>
@@ -353,6 +367,7 @@ export async function inspectOneScene({ context, sceneUrl, performerUrl, timeout
       bodyPreview: body.slice(0, 3_500),
       releaseDate: releaseDateMatch?.[0] ?? null,
       story,
+      sceneType,
       categories,
       durationText: body.match(/\bDuration\s*:\s*([^*|]+?)(?=\s*(?:\*|\||Movie Segment:|Site:|Categories:|$))/i)?.[1]?.trim() ?? null,
       thumbnailUrl: primaryImageSrc ? new URL(primaryImageSrc, location.href).href : null,
@@ -434,10 +449,24 @@ export async function scrapeSceneCards(context, performerUrl, repository, mainPe
       }
 
       const cast = await detailPage.evaluate(() => {
+        const sceneHeading = [...document.querySelectorAll("h2")]
+          .find((heading) => /^Porn Scene Information$/i.test((heading.textContent ?? "").trim()));
+        const sceneInfo = sceneHeading?.parentElement?.closest("div.gen12") ?? null;
+        const sceneType = sceneInfo
+          ? [...sceneInfo.querySelectorAll("span")]
+              .filter((span) => /(?:^|;\s*)color\s*:\s*red(?:\s*!important)?\s*(?:;|$)/i.test(span.getAttribute("style") ?? ""))
+              .flatMap((span) => [...span.querySelectorAll("b, strong")])
+              .map((label) => (label.textContent ?? "")
+                .replace(/\u00a0/g, " ")
+                .replace(/\s+/g, " ")
+                .trim())
+              .filter((value, index, values) => value && values.indexOf(value) === index)
+              .join(", ") || null
+          : null;
         const headings = [...document.querySelectorAll("h1,h2,h3,h4")]
           .filter((heading) => /Pornstars\s*\/\s*Cast/i.test(heading.textContent ?? ""));
         const heading = headings[0];
-        if (!heading) return { femaleCount: null, maleCount: null, names: [] };
+        if (!heading) return { femaleCount: null, maleCount: null, names: [], sceneType };
 
         const container = heading.parentElement ?? heading;
         const text = (container.innerText ?? "").replace(/\s+/g, " ").trim();
@@ -559,6 +588,7 @@ export async function scrapeSceneCards(context, performerUrl, repository, mainPe
           webserieName: labeledValue("Webserie"),
           releaseDate: releaseDateMatch?.[0] ?? null,
           story,
+          sceneType,
           categories,
           durationText: bodyText.match(/\bDuration\s*:\s*([^*|]+?)(?=\s*(?:\*|\||Movie Segment:|Site:|Categories:|$))/i)?.[1]?.trim() ?? null,
           thumbnailUrl: primaryImageSrc ? new URL(primaryImageSrc, location.href).href : null,
@@ -573,7 +603,7 @@ export async function scrapeSceneCards(context, performerUrl, repository, mainPe
       card.durationSeconds = durationToSeconds(cast.durationText);
       card.story = cast.story ?? null;
       card.categories = cast.categories ?? null;
-      card.categories = cast.categories ?? null;
+      card.sceneType = cast.sceneType ?? null;
       card.groupName = cast.groupName ?? null;
       card.networkName = cast.networkName ?? null;
       card.detailStudioName = cast.studioName ?? null;
