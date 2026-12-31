@@ -404,11 +404,6 @@ The exact Data18 scene page URL is stored as a one-item array:
 
 This array is also the primary scene deduplication key.
 
-### `Data18 Scene Id`
-
-The numeric Data18 scene ID is read from the URL or scene card. It is stored
-as text-compatible scene data, for example `1408590`.
-
 ### `Is VR Video?`
 
 The bulk card checks for `VR video` text.
@@ -648,13 +643,14 @@ The configuration currently provides `always_uppercase`,
 Scenes."Data18/IAFD URL"
 ```
 
-If no URL match exists, it falls back to `Scenes."Data18 Scene Id"`.
-
 Matching rules:
 
 - More than one matching row throws an error.
-- No match inserts a new scene.
+- A scene with no matching Data18 URL inserts a new row.
 - One match updates the existing scene.
+
+`Data18 Scene Id` is not extracted or stored. Scene cards are deduplicated by
+their Data18 scene URL, and existing rows are matched by `Data18/IAFD URL`.
 
 ### Insert behavior
 

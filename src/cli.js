@@ -28,7 +28,6 @@ function missingSceneFields(scene, includeVideoStills) {
     .map(([label]) => label);
   if (!scene.Name) missing.push("Name");
   if (!scene.Title) missing.push("Title");
-  if (!scene["Data18 Scene Id"]) missing.push("Data18 Scene Id");
   if (!scene["Data18/IAFD URL"]?.length) missing.push("Data18/IAFD URL");
   return [...new Set(missing)];
 }
@@ -256,17 +255,12 @@ try {
           const maleTagPartners = castResult.maleTagPartners;
           const transTagPartners = castResult.transTagPartners;
 
-          const sceneIdMatch = args.sceneUrl.match(/\/scenes\/(\d+)/);
           const detailTitle = (inspection.detail.title ?? "")
             .replace(/\s*,?\s*w\/\s+.+?\s+\(\d{4}\).*$/i, "")
             .replace(/\s*\(\d{4}\).*$/i, "")
             .replace(/\s*\|\s*DATA18.*$/i, "")
             .trim();
-          const sceneId = inspection.card?.data18SceneNumber ?? sceneIdMatch?.[1] ?? null;
           const sceneTitle = inspection.card?.title ?? (detailTitle || "Untitled Scene");
-          if (!sceneId) {
-            throw new Error("Could not determine Data18 Scene Id from scene URL");
-          }
           const networkAndSite = repository.mapNetworkAndSite(networkMappings, {
             groupName: inspection.detail.groupName,
             networkName: inspection.detail.networkName,
@@ -308,7 +302,6 @@ try {
             "Source URL": inspection.detail.sourceUrl,
             "Data18/IAFD URL": [args.sceneUrl],
             "Is VR Video?": inspection.card?.isVr ?? /\bVR\b/i.test(inspection.detail.title ?? ""),
-            "Data18 Scene Id": sceneId,
           };
           const result = await repository.saveScene(scene);
           const performerNames = [
@@ -331,9 +324,8 @@ try {
             )
             .filter(Boolean);
           await repository.linkPerformers(result.id, linkedIds);
-          console.log(`SAVED SCENE: #${sceneId} (${result.action})`);
+          console.log(`SAVED SCENE: ${sceneTitle} (${result.action})`);
           scrapeLogger.addRow({
-            sceneId,
             sourceUrl: args.sceneUrl,
             title: sceneTitle,
             performer: mainPerformerName,
@@ -387,16 +379,15 @@ try {
 
         let saved = 0;
         for (const card of cards) {
-          if (!card.data18SceneNumber || !card.title) {
+          if (!card.sourceUrl || !card.title) {
             console.log(`Skipping incomplete card ${card.cardId ?? "(unknown)"}`);
             scrapeLogger.addRow({
-              sceneId: card.data18SceneNumber,
               sourceUrl: card.sourceUrl,
               title: card.title,
               performer: mainPerformerName,
               status: "skipped",
               scrapeErrors: [
-                !card.data18SceneNumber ? "Missing Data18 Scene Id" : "",
+                !card.sourceUrl ? "Missing Data18/IAFD URL" : "",
                 !card.title ? "Missing Title" : "",
               ].filter(Boolean),
             });
@@ -449,7 +440,6 @@ try {
             "Source URL": card.externalSourceUrl ?? null,
             "Data18/IAFD URL": [card.sourceUrl],
             "Is VR Video?": card.isVr,
-            "Data18 Scene Id": card.data18SceneNumber,
           };
           try {
             const result = await repository.saveScene(scene);
@@ -471,9 +461,8 @@ try {
               .filter(Boolean);
             await repository.linkPerformers(result.id, performerIds);
             saved += 1;
-            console.log(`Saved scene #${card.data18SceneNumber}: ${card.title} (${result.action})`);
+            console.log(`Saved scene: ${card.title} (${result.action})`);
             scrapeLogger.addRow({
-              sceneId: card.data18SceneNumber,
               sourceUrl: card.sourceUrl,
               title: card.title,
               performer: mainPerformerName,
@@ -482,9 +471,8 @@ try {
               missingFields: missingSceneFields(scene, args.includeVideoStills),
             });
           } catch (error) {
-            console.error(`SCENE SCRAPE/SAVE ERROR #${card.data18SceneNumber}: ${error.message}`);
+            console.error(`SCENE SCRAPE/SAVE ERROR ${card.sourceUrl}: ${error.message}`);
             scrapeLogger.addRow({
-              sceneId: card.data18SceneNumber,
               sourceUrl: card.sourceUrl,
               title: card.title,
               performer: mainPerformerName,

@@ -129,7 +129,7 @@ async function countSceneUrlsAcrossPagination(page) {
 }
 
 async function collectSceneCards(page, timeoutMs, sceneLimit = null) {
-  const cardsById = new Map();
+  const cardsByUrl = new Map();
   let pageNumber = 1;
 
   while (true) {
@@ -147,7 +147,6 @@ async function collectSceneCards(page, timeoutMs, sceneLimit = null) {
           .replace(/\u00a0/g, " ")
           .replace(/\s+/g, " ")
           .trim();
-        const numberMatch = text.match(/#(\d+)/);
         const titleLink = card.querySelector(".gen12.bold");
         const sceneLink =
           titleLink?.closest("a") ?? card.querySelector('a[href*="/scenes/"]:not([href*="#"])');
@@ -175,7 +174,6 @@ async function collectSceneCards(page, timeoutMs, sceneLimit = null) {
 
         return {
           cardId: card.id,
-          data18SceneNumber: numberMatch?.[1] ?? null,
           releaseDate: parseDate(text),
           title: (titleLink?.textContent ?? "").replace(/\s+/g, " ").trim() || null,
           sourceUrl: sceneLink?.href ? new URL(sceneLink.href).href : null,
@@ -195,11 +193,13 @@ async function collectSceneCards(page, timeoutMs, sceneLimit = null) {
     });
 
     for (const card of cards) {
-      if (card.data18SceneNumber) cardsById.set(card.data18SceneNumber, card);
+      if (card.sourceUrl) cardsByUrl.set(card.sourceUrl, card);
     }
-    console.log(`Card page ${pageNumber}: ${cards.length} cards (${cardsById.size} unique so far)`);
-    if (sceneLimit && cardsById.size >= sceneLimit) {
-      console.log(`Scene limit reached: stopped after ${cardsById.size} unique scenes.`);
+    console.log(
+      `Card page ${pageNumber}: ${cards.length} cards (${cardsByUrl.size} unique so far)`,
+    );
+    if (sceneLimit && cardsByUrl.size >= sceneLimit) {
+      console.log(`Scene limit reached: stopped after ${cardsByUrl.size} unique scenes.`);
       break;
     }
 
@@ -217,7 +217,7 @@ async function collectSceneCards(page, timeoutMs, sceneLimit = null) {
     if (pageNumber > 100) break;
   }
 
-  return [...cardsById.values()];
+  return [...cardsByUrl.values()];
 }
 
 export async function inspectOneScene({
@@ -916,7 +916,6 @@ export async function openPerformerAndFirstScene({
         bodyText,
         html: document.documentElement?.outerHTML?.slice(0, 35_000) ?? "",
         candidateFields: {
-          sceneId: location.pathname.match(/\/scenes\/(\d+)/)?.[1] ?? null,
           releaseDate: textAfter("Movie Release date", "[Nav] Duration"),
           duration: textAfter("Duration", "Movie Segment"),
           site: textAfter("Site", "Movie"),

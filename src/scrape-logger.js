@@ -63,7 +63,6 @@ export class ScrapeLogger {
   addRow(row) {
     this.rows.push({
       timestamp: new Date().toISOString(),
-      sceneId: row.sceneId ?? "",
       sourceUrl: row.sourceUrl ?? "",
       title: row.title ?? "",
       performer: row.performer ?? "",
@@ -80,7 +79,6 @@ export class ScrapeLogger {
     this.stopConsoleCapture();
     const csvColumns = [
       "timestamp",
-      "sceneId",
       "sourceUrl",
       "title",
       "performer",
@@ -122,7 +120,6 @@ export class ScrapeLogger {
 
     for (const [index, row] of this.rows.entries()) {
       lines.push(`[${index + 1}] ${row.status.toUpperCase()} - ${row.title || "(untitled)"}`);
-      lines.push(`Scene ID: ${row.sceneId || "(missing)"}`);
       lines.push(`Source URL: ${row.sourceUrl || "(missing)"}`);
       lines.push(`Performer: ${row.performer || "(missing)"}`);
       if (row.action) lines.push(`Database action: ${row.action}`);

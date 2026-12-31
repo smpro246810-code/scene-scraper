@@ -49,19 +49,6 @@ export class SupabaseRepository {
     return matches;
   }
 
-  async findSceneByData18Id(data18SceneId) {
-    const { data, error } = await this.client
-      .from("Scenes")
-      .select("id")
-      .eq("Data18 Scene Id", data18SceneId)
-      .limit(2);
-    if (error) throw error;
-    if ((data?.length ?? 0) > 1) {
-      throw new Error(`Multiple Scenes rows found for Data18 Scene Id ${data18SceneId}`);
-    }
-    return data?.[0] ?? null;
-  }
-
   async findSceneByData18Url(data18Url) {
     if (!data18Url) return null;
     const { data, error } = await this.client
@@ -78,9 +65,7 @@ export class SupabaseRepository {
 
   async saveScene(scene) {
     const data18Urls = scene["Data18/IAFD URL"] ?? [];
-    const existing = data18Urls[0]
-      ? await this.findSceneByData18Url(data18Urls[0])
-      : await this.findSceneByData18Id(scene["Data18 Scene Id"]);
+    const existing = data18Urls[0] ? await this.findSceneByData18Url(data18Urls[0]) : null;
     if (existing) {
       const update = Object.fromEntries(
         [...SCENE_UPDATE_FIELDS].map((field) => [field, scene[field] ?? null]),
