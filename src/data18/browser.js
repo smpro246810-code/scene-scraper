@@ -322,21 +322,32 @@ export async function inspectOneScene({
     );
     const sceneInfo = sceneHeading?.parentElement?.closest("div.gen12") ?? null;
     const sceneType = sceneInfo
-      ? [...sceneInfo.querySelectorAll("span")]
-          .filter((span) =>
-            /(?:^|;\s*)color\s*:\s*red(?:\s*!important)?\s*(?:;|$)/i.test(
-              span.getAttribute("style") ?? "",
-            ),
-          )
-          .flatMap((span) => [...span.querySelectorAll("b, strong")])
-          .map((label) =>
-            (label.textContent ?? "")
-              .replace(/\u00a0/g, " ")
-              .replace(/\s+/g, " ")
-              .trim(),
-          )
-          .filter((value, index, values) => value && values.indexOf(value) === index)
-          .join(", ") || null
+      ? (() => {
+          const labels = [...sceneInfo.querySelectorAll("span, font, b, strong")]
+            .filter((element) => {
+              const color = getComputedStyle(element).color;
+              const red =
+                color === "rgb(255, 0, 0)" ||
+                /(?:^|;)\s*color\s*:\s*red\b/i.test(element.getAttribute("style") ?? "");
+              return red && element.getClientRects().length > 0;
+            })
+            .flatMap((element) => {
+              const boldLabels = [...element.querySelectorAll("b, strong")];
+              return boldLabels.length ? boldLabels : [element];
+            })
+            .map((label) =>
+              (label.textContent ?? "")
+                .replace(/\u00a0/g, " ")
+                .replace(/\s+/g, " ")
+                .trim(),
+            )
+            .filter((value) => value && !/^x$/i.test(value));
+          const explicitLabel = sceneInfo.textContent
+            ?.match(/\bScene\s*Type\s*:\s*([^\n|]+)/i)?.[1]
+            ?.trim();
+          const values = explicitLabel ? [...labels, explicitLabel] : labels;
+          return [...new Set(values)].join(", ") || null;
+        })()
       : null;
     const categoriesElement = [...document.querySelectorAll("div, p")].find(
       (element) =>
@@ -519,21 +530,32 @@ export async function scrapeSceneCards(
         );
         const sceneInfo = sceneHeading?.parentElement?.closest("div.gen12") ?? null;
         const sceneType = sceneInfo
-          ? [...sceneInfo.querySelectorAll("span")]
-              .filter((span) =>
-                /(?:^|;\s*)color\s*:\s*red(?:\s*!important)?\s*(?:;|$)/i.test(
-                  span.getAttribute("style") ?? "",
-                ),
-              )
-              .flatMap((span) => [...span.querySelectorAll("b, strong")])
-              .map((label) =>
-                (label.textContent ?? "")
-                  .replace(/\u00a0/g, " ")
-                  .replace(/\s+/g, " ")
-                  .trim(),
-              )
-              .filter((value, index, values) => value && values.indexOf(value) === index)
-              .join(", ") || null
+          ? (() => {
+              const labels = [...sceneInfo.querySelectorAll("span, font, b, strong")]
+                .filter((element) => {
+                  const color = getComputedStyle(element).color;
+                  const red =
+                    color === "rgb(255, 0, 0)" ||
+                    /(?:^|;)\s*color\s*:\s*red\b/i.test(element.getAttribute("style") ?? "");
+                  return red && element.getClientRects().length > 0;
+                })
+                .flatMap((element) => {
+                  const boldLabels = [...element.querySelectorAll("b, strong")];
+                  return boldLabels.length ? boldLabels : [element];
+                })
+                .map((label) =>
+                  (label.textContent ?? "")
+                    .replace(/\u00a0/g, " ")
+                    .replace(/\s+/g, " ")
+                    .trim(),
+                )
+                .filter((value) => value && !/^x$/i.test(value));
+              const explicitLabel = sceneInfo.textContent
+                ?.match(/\bScene\s*Type\s*:\s*([^\n|]+)/i)?.[1]
+                ?.trim();
+              const values = explicitLabel ? [...labels, explicitLabel] : labels;
+              return [...new Set(values)].join(", ") || null;
+            })()
           : null;
         const headings = [...document.querySelectorAll("h1,h2,h3,h4")].filter((heading) =>
           /Pornstars\s*\/\s*Cast/i.test(heading.textContent ?? ""),

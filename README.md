@@ -662,17 +662,30 @@ All generated scene fields are sent in the `Scenes.insert(scene)` object.
 
 ### Update behavior
 
-For updates, null, undefined, and empty-string values are normally omitted.
-This prevents unrelated missing values from clearing existing database data.
+For updates, only these scraped fields are eligible to change:
 
-The following values are exceptions:
-
+- `Name`
+- `Release Date`
+- `Duration`
+- `Female Tag Partners`
+- `Male Tag Partners`
 - `Network/Studio`
 - `Site/Webserie`
+- `Title`
+- `Video Stills URLs`
 - `TeleLabel`
+- `Is VR Video?`
+- `Trans Tag Partners`
+- `Story`
+- `Categories`
+- `Scene Type`
 
-These can be passed explicitly so the scraper can update or clear stale values
-when Data18 proves the mapped value is null or the label has changed.
+All other columns—including `Name`, `Thumbnail URLs`, `Source URL`, the Data18
+identity fields, and user-managed fields such as `Favorite`, `TeleSave?`, and
+`Telegram Link`—are left unchanged on an existing row. For eligible fields,
+every rescrape sends a value: explicit nulls remain null, and undefined scrape
+values are converted to null. This replaces or clears every field in the
+update allowlist above on each rescrape.
 
 ### Performer linking
 

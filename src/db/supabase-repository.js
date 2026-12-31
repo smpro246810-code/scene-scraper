@@ -1,5 +1,23 @@
 import { createClient } from "@supabase/supabase-js";
 
+const SCENE_UPDATE_FIELDS = new Set([
+  "Name",
+  "Release Date",
+  "Duration",
+  "Female Tag Partners",
+  "Male Tag Partners",
+  "Network/Studio",
+  "Site/Webserie",
+  "Title",
+  "Video Stills URLs",
+  "TeleLabel",
+  "Is VR Video?",
+  "Trans Tag Partners",
+  "Story",
+  "Categories",
+  "Scene Type",
+]);
+
 export class SupabaseRepository {
   constructor({ url, key }) {
     if (!url || !key) {
@@ -65,12 +83,7 @@ export class SupabaseRepository {
       : await this.findSceneByData18Id(scene["Data18 Scene Id"]);
     if (existing) {
       const update = Object.fromEntries(
-        Object.entries(scene).filter(([key, value]) => {
-          if (key === "Network/Studio" || key === "Site/Webserie" || key === "TeleLabel") {
-            return value !== undefined;
-          }
-          return value !== null && value !== undefined && value !== "";
-        }),
+        [...SCENE_UPDATE_FIELDS].map((field) => [field, scene[field] ?? null]),
       );
       const { data, error } = await this.client
         .from("Scenes")
