@@ -82,6 +82,91 @@ operations require a key with access to:
 
 The browser is visible and Chromium starts maximized.
 
+### Package script shortcuts
+
+The scripts below include a `no-stills` or `with-stills` version for every
+workflow:
+
+```powershell
+# Scrape one exact scene URL
+npm run scrape:scene:no-stills -- "https://www.data18.com/scenes/1355464-bratty-bitches"
+npm run scrape:scene:with-stills -- "https://www.data18.com/scenes/1355464-bratty-bitches"
+
+# Scrape all scenes for a performer name entered in the terminal
+npm run scrape:performer:no-stills -- "Ellie Nova"
+npm run scrape:performer:with-stills -- "Ellie Nova"
+
+# Scrape only 10 scenes for a performer name
+npm run scrape:performer-limit:no-stills -- 10 "Ellie Nova"
+npm run scrape:performer-limit:with-stills -- 10 "Ellie Nova"
+
+# Scrape every performer listed in data\performers.txt
+npm run scrape:all-performers:no-stills
+npm run scrape:all-performers:with-stills
+```
+
+Put one performer name on each line in `data\performers.txt`:
+
+```text
+Ellie Nova
+Stella Nash
+Luna Star
+```
+
+Available scripts:
+
+| Script                               | Prompted input                   |
+| ------------------------------------ | -------------------------------- |
+| `scrape:scene:no-stills`             | Scene URL                        |
+| `scrape:scene:with-stills`           | Scene URL                        |
+| `scrape:performer:no-stills`         | Performer name                   |
+| `scrape:performer:with-stills`       | Performer name                   |
+| `scrape:performer-limit:no-stills`   | Scene limit, then performer name |
+| `scrape:performer-limit:with-stills` | Scene limit, then performer name |
+| `scrape:all-performers:no-stills`    | Names from `data\performers.txt` |
+| `scrape:all-performers:with-stills`  | Names from `data\performers.txt` |
+
+### Scrape reports
+
+Every run automatically creates both a readable text report and a CSV report
+in the project-level `reports` directory:
+
+```text
+reports\scrape-2026-12-30T12-00-00-000Z.txt
+reports\scrape-2026-12-30T12-00-00-000Z.csv
+reports\scrape-2026-12-30T12-00-00-000Z.log
+```
+
+The text report provides a human-readable status for each scene, including:
+
+- Saved, skipped, or error status
+- Data18 scene ID and source URL
+- Database insert or update action
+- Missing scene fields
+- Scene-detail scraping errors
+- Supabase save or performer-link errors
+
+The CSV report contains one row per scene and can be opened in Excel or
+imported by other tools.
+
+To view CSV reports as a spreadsheet in VS Code:
+
+1. Install the recommended **Rainbow CSV** extension.
+2. Open a file from `reports\`.
+3. Confirm the VS Code status bar shows `CSV` (or run **Change Language Mode**
+   and select `CSV`).
+4. Click **Align** in the status bar or run **Rainbow CSV: Align** from the
+   Command Palette for a spreadsheet-like view.
+
+The `.log` report contains all browser and scraper console output captured
+during the run. Normal runs do not print scrape activity to the terminal.
+
+Use another log directory with `--log-dir`:
+
+```powershell
+npm start -- "Ellie Nova" --log-dir "C:\scene-scraper-logs"
+```
+
 ### Scrape one default performer
 
 ```powershell
@@ -281,6 +366,8 @@ Example:
 
 Multiple values for one key are comma-separated. A missing category group is
 not created as an empty JSON key.
+Category links are read from both `div` and `p` category blocks, including
+paragraph markup where `<b>Categories:</b>` is followed by one or more tag links.
 
 ### `Thumbnail URLs`
 

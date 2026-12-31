@@ -79,7 +79,7 @@ function processWord(word) {
 
   const lookup = normalizeForLookup(word);
   if (config.alwaysUppercase.has(lookup)) return word.toUpperCase();
-  if (config.smallWords.has(lookup)) return word.toLower();
+  if (config.smallWords.has(lookup)) return word.toLowerCase();
   return word[0].toUpperCase() + word.slice(1).toLowerCase();
 }
 

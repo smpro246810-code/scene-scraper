@@ -128,7 +128,7 @@ async function countSceneUrlsAcrossPagination(page) {
   return { count: seen.size, pageCount: pageNumber };
 }
 
-async function collectSceneCards(page, timeoutMs) {
+async function collectSceneCards(page, timeoutMs, sceneLimit = null) {
   const cardsById = new Map();
   let pageNumber = 1;
 
@@ -198,6 +198,10 @@ async function collectSceneCards(page, timeoutMs) {
       if (card.data18SceneNumber) cardsById.set(card.data18SceneNumber, card);
     }
     console.log(`Card page ${pageNumber}: ${cards.length} cards (${cardsById.size} unique so far)`);
+    if (sceneLimit && cardsById.size >= sceneLimit) {
+      console.log(`Scene limit reached: stopped after ${cardsById.size} unique scenes.`);
+      break;
+    }
 
     const next = page.locator("#pagination_bar").getByText("Next", { exact: true });
     if ((await next.count()) === 0) break;
@@ -220,6 +224,7 @@ export async function inspectOneScene({
   context,
   sceneUrl,
   performerUrl,
+  includeVideoStills = false,
   timeoutMs = DEFAULT_TIMEOUT_MS,
 }) {
   const detailPage = await context.newPage();
@@ -333,7 +338,7 @@ export async function inspectOneScene({
           .filter((value, index, values) => value && values.indexOf(value) === index)
           .join(", ") || null
       : null;
-    const categoriesElement = [...document.querySelectorAll("div")].find(
+    const categoriesElement = [...document.querySelectorAll("div, p")].find(
       (element) =>
         [...element.children].some((child) =>
           /^Categories:$/i.test((child.textContent ?? "").replace(/\u00a0/g, " ").trim()),
@@ -392,8 +397,20 @@ export async function inspectOneScene({
       : null;
     const movieWrap = document.querySelector("#moviewrap");
     const sourceLink = movieWrap?.querySelector("a[href]");
+    const sceneTitle =
+      document
+        .querySelector("#topmedia #h1div h1 a")
+        ?.textContent?.replace(/\u00a0/g, " ")
+        .replace(/\s+/g, " ")
+        .trim() ||
+      document
+        .querySelector("#topmedia #h1div h1")
+        ?.textContent?.replace(/\u00a0/g, " ")
+        .replace(/\s+/g, " ")
+        .trim() ||
+      null;
     return {
-      title: document.title,
+      title: sceneTitle || document.title,
       url: location.href,
       bodyPreview: body.slice(0, 3_500),
       releaseDate: releaseDateMatch?.[0] ?? null,
@@ -422,26 +439,12 @@ export async function inspectOneScene({
     };
   });
   detail.durationSeconds = durationToSeconds(detail.durationText);
-  detail.videoStillsUrls = await collectVideoStills(detailPage, timeoutMs);
+  detail.videoStillsUrls = includeVideoStills
+    ? await collectVideoStills(detailPage, timeoutMs)
+    : [];
   await detailPage.close();
 
-  const cardPage = await context.newPage();
-  cardPage.setDefaultTimeout(timeoutMs);
-  await cardPage.goto(performerUrl, { waitUntil: "domcontentloaded", timeout: timeoutMs });
-  const cardAgree = cardPage.locator("button").filter({ hasText: /I\s*AGREE/i });
-  if ((await cardAgree.count()) > 0) {
-    await cardAgree.first().click({ timeout: 5_000 });
-    await cardPage.waitForLoadState("domcontentloaded", { timeout: timeoutMs }).catch(() => {});
-    await cardPage.waitForTimeout(2_000);
-  }
-  const cards = await collectSceneCards(cardPage, timeoutMs);
-  await cardPage.close();
-
-  const requestedPath = new URL(sceneUrl).pathname.replace(/\/+$/, "");
-  const card = cards.find(
-    (item) =>
-      item.sourceUrl && new URL(item.sourceUrl).pathname.replace(/\/+$/, "") === requestedPath,
-  );
+  const card = null;
 
   console.log("\nSCENE INSPECTION");
   console.log(
@@ -462,6 +465,8 @@ export async function scrapeSceneCards(
   performerUrl,
   repository,
   mainPerformerName,
+  sceneLimit = null,
+  includeVideoStills = false,
   timeoutMs = DEFAULT_TIMEOUT_MS,
 ) {
   const page = await context.newPage();
@@ -474,7 +479,10 @@ export async function scrapeSceneCards(
     await page.waitForTimeout(3_000);
   }
 
-  const cards = await collectSceneCards(page, timeoutMs);
+  const cards = await collectSceneCards(page, timeoutMs, sceneLimit);
+  if (sceneLimit) {
+    cards.splice(sceneLimit);
+  }
   const partnerNames = cards.flatMap((card) => card.withPartners.map((partner) => partner.name));
   const allNames = [...new Set([mainPerformerName, ...partnerNames])];
   const performerMatches = await repository.getPerformerMatches(allNames);
@@ -601,7 +609,7 @@ export async function scrapeSceneCards(
               .replace(/\s+/g, " ")
               .trim() || null;
         }
-        const categoriesElement = [...document.querySelectorAll("div")].find(
+        const categoriesElement = [...document.querySelectorAll("div, p")].find(
           (element) =>
             [...element.children].some((child) =>
               /^Categories:$/i.test((child.textContent ?? "").replace(/\u00a0/g, " ").trim()),
@@ -675,7 +683,9 @@ export async function scrapeSceneCards(
           sourceUrl: sourceLink?.href ? new URL(sourceLink.href, location.href).href : null,
         };
       });
-      card.videoStillsUrls = await collectVideoStills(detailPage, timeoutMs);
+      card.videoStillsUrls = includeVideoStills
+        ? await collectVideoStills(detailPage, timeoutMs)
+        : [];
 
       if (cast.thumbnailUrl) card.thumbnailUrl = cast.thumbnailUrl;
       if (cast.sourceUrl) card.externalSourceUrl = cast.sourceUrl;
@@ -708,6 +718,7 @@ export async function scrapeSceneCards(
       }
     } catch (error) {
       console.log(`Could not inspect scene cast ${card.sourceUrl}: ${error.message}`);
+      card.scrapeError = error.message;
     } finally {
       await detailPage.close();
     }
