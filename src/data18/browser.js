@@ -157,6 +157,9 @@ async function collectSceneCards(page, timeoutMs, sceneLimit = null) {
         const studioParagraph = [...card.querySelectorAll("p")].find((paragraph) =>
           /^(Studio|Site):\s*/i.test((paragraph.textContent ?? "").trim()),
         );
+        const siteParagraph = [...card.querySelectorAll("p")].find((paragraph) =>
+          /^Site:\s*/i.test((paragraph.textContent ?? "").trim()),
+        );
         const withLinks = withParagraph
           ? [...withParagraph.querySelectorAll('a[href*="/name/"]')]
               .map((link) => ({
@@ -187,6 +190,12 @@ async function collectSceneCards(page, timeoutMs, sceneLimit = null) {
             : null,
           studioName: (studioLink?.textContent ?? "").replace(/\s+/g, " ").trim() || null,
           studioUrl: studioLink?.href ?? null,
+          siteName:
+            siteParagraph?.textContent
+              ?.replace(/^Site:\s*/i, "")
+              .replace(/\u00a0/g, " ")
+              .replace(/\s+/g, " ")
+              .trim() || null,
           withPartners: withLinks,
         };
       });
@@ -223,7 +232,6 @@ async function collectSceneCards(page, timeoutMs, sceneLimit = null) {
 export async function inspectOneScene({
   context,
   sceneUrl,
-  performerUrl,
   includeVideoStills = false,
   timeoutMs = DEFAULT_TIMEOUT_MS,
 }) {
@@ -280,19 +288,19 @@ export async function inspectOneScene({
     const femaleCount = femaleMatch ? Number(femaleMatch[1]) : null;
     const maleCount = maleMatch ? Number(maleMatch[1]) : 0;
     const labeledValue = (label) => {
-      const lowerBody = body.toLowerCase();
-      const lowerLabel = `${label.toLowerCase()}:`;
-      let start = lowerBody.indexOf(lowerLabel);
-      if (start < 0) return null;
-      start += lowerLabel.length;
-      while (body[start] === " ") start += 1;
-      const endMarkers = [" - ", " | ", " [Nav]", " Categories:", " Pornstars / Cast"];
-      let end = body.length;
-      for (const marker of endMarkers) {
-        const markerIndex = body.indexOf(marker, start);
-        if (markerIndex >= 0) end = Math.min(end, markerIndex);
-      }
-      return body.slice(start, end).replace(/\s+/g, " ").trim() || null;
+      const labelPattern = new RegExp(`^${label}\\s*:`, "i");
+      const paragraph = [...document.querySelectorAll("p")].find((element) =>
+        labelPattern.test((element.innerText ?? "").replace(/\u00a0/g, " ").trim()),
+      );
+      if (!paragraph) return null;
+      const value = (paragraph.innerText ?? "")
+        .replace(/\u00a0/g, " ")
+        .replace(labelPattern, "")
+        .replace(/\s+-\s+[\d,]+\s+Scenes\b[\s\S]*$/i, "")
+        .replace(/\s*\[Nav\][\s\S]*$/i, "")
+        .replace(/\s+/g, " ")
+        .trim();
+      return value || null;
     };
     const webserieName = labeledValue("Webserie");
     const releaseDateMatch = body.match(
@@ -588,23 +596,19 @@ export async function scrapeSceneCards(
           : null;
         const sourceLink = document.querySelector("#moviewrap a[href]");
         const labeledValue = (label) => {
-          const bodyText = (document.body?.innerText ?? "")
+          const labelPattern = new RegExp(`^${label}\\s*:`, "i");
+          const paragraph = [...document.querySelectorAll("p")].find((element) =>
+            labelPattern.test((element.innerText ?? "").replace(/\u00a0/g, " ").trim()),
+          );
+          if (!paragraph) return null;
+          const value = (paragraph.innerText ?? "")
             .replace(/\u00a0/g, " ")
+            .replace(labelPattern, "")
+            .replace(/\s+-\s+[\d,]+\s+Scenes\b[\s\S]*$/i, "")
+            .replace(/\s*\[Nav\][\s\S]*$/i, "")
             .replace(/\s+/g, " ")
             .trim();
-          const lowerBody = bodyText.toLowerCase();
-          const lowerLabel = `${label.toLowerCase()}:`;
-          let start = lowerBody.indexOf(lowerLabel);
-          if (start < 0) return null;
-          start += lowerLabel.length;
-          while (bodyText[start] === " ") start += 1;
-          const endMarkers = [" - ", " | ", " [Nav]", " Categories:", " Pornstars / Cast"];
-          let end = bodyText.length;
-          for (const marker of endMarkers) {
-            const markerIndex = bodyText.indexOf(marker, start);
-            if (markerIndex >= 0) end = Math.min(end, markerIndex);
-          }
-          return bodyText.slice(start, end).replace(/\s+/g, " ").trim() || null;
+          return value || null;
         };
         const bodyText = (document.body?.innerText ?? "")
           .replace(/\u00a0/g, " ")

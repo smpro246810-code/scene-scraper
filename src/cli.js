@@ -398,7 +398,7 @@ try {
             groupName: card.groupName,
             networkName: card.networkName,
             studioName: card.detailStudioName,
-            siteName: card.detailSiteName,
+            siteName: card.detailSiteName ?? card.siteName,
             webserieName: card.detailWebserieName,
           });
           const castResult = classifyCast({

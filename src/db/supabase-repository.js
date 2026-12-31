@@ -231,7 +231,7 @@ export class SupabaseRepository {
       if (resolvedSiteName && siteMappings.length === 1) {
         siteWebserie = resolvedSiteName;
       } else {
-        siteWebserie = resolvedWebserieName ?? webserieName ?? null;
+        siteWebserie = resolvedSiteName ?? siteName ?? resolvedWebserieName ?? webserieName ?? null;
       }
     }
 
